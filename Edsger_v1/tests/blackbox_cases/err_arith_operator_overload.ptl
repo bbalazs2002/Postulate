@@ -1,0 +1,19 @@
+namespace \Main;
+
+// Negative probe, 2026-09-05: operator overloading was narrowed to the
+// six comparison operators only (postulate_stage1_bootstrap_plan.md
+// SS6's "Operator overloading narrowed to comparisons only" entry).
+// Arithmetic operator overloading (+ - * / %) must now be a parse
+// error, not a silently-accepted declaration.
+
+struct Money {
+  cents: int64;
+}
+
+operator +(a: Money, b: Money) : Money {
+  return Money { cents := a.cents + b.cents };
+}
+
+function main() : int32 {
+  return 0;
+}

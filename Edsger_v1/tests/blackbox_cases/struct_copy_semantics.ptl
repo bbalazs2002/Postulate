@@ -1,0 +1,144 @@
+namespace \StructCopySemantics;
+
+// Black-box confirmation for field_notes_for_edsger.html's priority-
+// board item 06 ("struct-copy semantics at every access path"). The
+// C#/Go bug this item is about -- an access path that *looks* like a
+// real lvalue but is secretly a temporary, so a mutation through it
+// silently vanishes -- is already excluded by SS3.10's own lvalue
+// grammar (an lvalue can only start from a bare identifier, never a
+// call), so this file isn't hunting for that bug. What it actually
+// checks is the remaining, genuinely open question from
+// postulate_stage1_bootstrap_plan.md's own "Struct-copy semantics..."
+// entry: whether every value copy -- by-value struct/array parameters,
+// nested array-in-struct fields, and whole-array (of struct) copies --
+// is a real, fully independent copy at every level, with `ref`
+// (deliberately never a copy, a direct alias) as the explicit contrast
+// case proving the by-value tests aren't just accidentally passing
+// because nothing was actually exercised.
+//
+// NOTE: postulate_v1_language_reference.md SS3.9 requires `ref` at the
+// call site too (`f(ref x)`), and that rule is the correct one (decided
+// 2026-10-28, see postulate_stage1_bootstrap_plan.md SS6). The current
+// parser lags behind: it rejects `f(ref x)` and only accepts a bare
+// `f(x)`. Every `ref` call below omits `ref` solely so this fixture
+// keeps compiling today -- rewrite them to `f(ref x)` when the parser
+// is fixed, together with kitchen_sink_v1_1.ptl's `refBump(counter);`.
+
+extern function sys_write(fd: int64, buf: *uint8, count: uint64) : int64;
+
+struct Point {
+  x: int32;
+  y: int32;
+}
+
+struct Box {
+  corner: Point;
+  tags: int32[3];
+}
+
+// -- by-value vs ref, plain struct -------------------------------------
+
+function mutateByValue(p: Point) : void {
+  p.x := 999;
+}
+
+function mutateByRef(ref p: Point) : void {
+  p.x := 999;
+}
+
+// -- by-value vs ref, a struct with a nested array field ----------------
+
+function mutateArrFieldByValue(b: Box) : void {
+  b.tags[0] := 999;
+}
+
+function mutateArrFieldByRef(ref b: Box) : void {
+  b.tags[0] := 999;
+}
+
+// -- by-value vs ref, an array of structs --------------------------------
+
+function mutateArrOfStructByValue(arr: Point[3]) : void {
+  arr[0].x := 555;
+}
+
+function bumpArrOfStructByRef(ref arr: Point[3]) : void {
+  arr[0].x := 777;
+}
+
+function main() : int32 {
+  mut results : bool[8];
+  mut status : uint8[9];
+  mut i : int32 := 0;
+  mut allPass : bool := true;
+  mut exitCode : int32 := 0;
+  mut p1 : Point := Point { x := 1, y := 2 };
+  mut p2 : Point := Point { x := 1, y := 2 };
+  mut b1 : Box;
+  mut b2 : Box;
+  mut b3 : Box;
+  mut cornerCopy : Point;
+  mut pts1 : Point[3];
+  mut pts2 : Point[3];
+
+  // 0/1 -- plain struct: by-value doesn't leak, ref does mutate
+  mutateByValue(p1);
+  results[0] := p1.x == 1;
+
+  mutateByRef(p2);
+  results[1] := p2.x == 999;
+
+  // 2/3 -- struct with a nested array field: same contrast
+  b1.corner := Point { x := 0, y := 0 };
+  b1.tags[0] := 10;
+  b1.tags[1] := 20;
+  b1.tags[2] := 30;
+  mutateArrFieldByValue(b1);
+  results[2] := b1.tags[0] == 10;
+
+  b2.corner := Point { x := 0, y := 0 };
+  b2.tags[0] := 10;
+  b2.tags[1] := 20;
+  b2.tags[2] := 30;
+  mutateArrFieldByRef(b2);
+  results[3] := b2.tags[0] == 999;
+
+  // 4 -- reading a struct field into a local copies it, independently
+  // (extends the already-passing kitchen-sink nested-struct case with
+  // an explicit copy-then-mutate, rather than just re-reading fields)
+  b3.corner := Point { x := 5, y := 6 };
+  cornerCopy := b3.corner;
+  cornerCopy.x := 111;
+  results[4] := b3.corner.x == 5;
+
+  // 5 -- whole-array (of struct) copy (SS4.2) is independent
+  pts1[0] := Point { x := 1, y := 1 };
+  pts1[1] := Point { x := 2, y := 2 };
+  pts1[2] := Point { x := 3, y := 3 };
+  pts2 := pts1;
+  pts2[0].x := 999;
+  results[5] := pts1[0].x == 1 && pts2[0].x == 999;
+
+  // 6 -- ref-parameter array aliasing: this ONE should mutate the caller
+  bumpArrOfStructByRef(pts1);
+  results[6] := pts1[0].x == 777;
+
+  // 7 -- by-value array-of-struct parameter: this one should not
+  mutateArrOfStructByValue(pts1);
+  results[7] := pts1[0].x == 777;
+
+  while (i < 8) {
+    if (results[i]) {
+      status[i] := 49;
+    } else {
+      status[i] := 48;
+      allPass := false;
+    }
+    i := i + 1;
+  }
+  status[8] := 10;
+  sys_write(1, &status[0], 9);
+
+  if (!allPass) { exitCode := 1; }
+  return exitCode;
+}

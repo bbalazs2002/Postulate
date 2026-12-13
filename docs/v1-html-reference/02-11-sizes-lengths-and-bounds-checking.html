@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.11 Sizes, lengths and bounds checking — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a><ul><li><a href="02-01-integer-types.html">2.1 Integer types</a></li><li><a href="02-02-bool.html">2.2 <code>bool</code></a></li><li><a href="02-03-char-and-rune.html">2.3 <code>char</code> and <code>rune</code></a></li><li><a href="02-04-floating-point-types.html">2.4 Floating-point types</a></li><li><a href="02-05-ufloat32-ufloat64-ufloat.html">2.5 <code>ufloat32</code>, <code>ufloat64</code>, <code>ufloat</code></a></li><li><a href="02-06-pointers.html">2.6 Pointers</a></li><li><a href="02-07-owning-pointers-own-t.html">2.7 Owning pointers: <code>own *T</code></a></li><li><a href="02-08-keep-pointers-that-outlive-the-call.html">2.8 <code>keep</code>: pointers that outlive the call</a></li><li><a href="02-09-resource-types.html">2.9 Resource types</a></li><li><a href="02-10-arrays.html">2.10 Arrays</a></li><li><a href="02-11-sizes-lengths-and-bounds-checking.html" class="current" aria-current="page">2.11 Sizes, lengths and bounds checking</a></li><li><a href="02-12-structs.html">2.12 Structs</a></li><li><a href="02-13-strings.html">2.13 Strings</a></li><li><a href="02-14-enums.html">2.14 Enums</a></li><li><a href="02-15-function-types.html">2.15 Function types</a></li><li><a href="02-16-generic-types-and-functions.html">2.16 Generic types and functions</a></li><li><a href="02-17-type-classes.html">2.17 Type classes</a></li><li><a href="02-18-type-equality-and-conversion.html">2.18 Type equality and conversion</a></li><li><a href="02-19-values-with-invariants-and-raw-memory.html">2.19 Values with invariants, and raw memory</a></li></ul></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>2.11 Sizes, lengths and bounds checking</h1>
+<pre><code>sizeof_expr   ::= "sizeof" "(" (type | expr) ")"
+lengthof_expr ::= "lengthof" "(" (type | expr) ")"</code></pre>
+<p>Both are evaluated <strong>at compile time</strong> from the argument's type; an
+expression argument is never executed.</p>
+<ul><li><code>sizeof</code> is the size in bytes.</li><li><code>lengthof</code> is the element count of an array; it is an error for
+anything else, including pointers.</li></ul>
+<p>The result is an untyped integer constant whose default type is
+<code>uintptr</code>. If the context asks for a narrower type and the value does
+not fit, that is a compile error.</p>
+<p><strong>Bounds checking.</strong> A normally compiled program performs no bounds
+checks. A literal index out of range is rejected at compile time.
+Separately, an opt-in <strong>bounds-checking build</strong> checks every <code>T[N]</code>
+index against <code>lengthof</code> and stops with a diagnostic. It cannot check
+pointer indexing, because a pointer carries no length. This build mode
+stays optional even once verification is mandatory.</p>
+<div class="pager"><span>← <a href="02-10-arrays.html">2.10 Arrays</a></span><span><a href="02-12-structs.html">2.12 Structs</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

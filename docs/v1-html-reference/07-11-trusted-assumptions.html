@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7.11 Trusted assumptions — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a><ul><li><a href="07-01-clauses.html">7.1 Clauses</a></li><li><a href="07-02-what-a-clause-may-contain.html">7.2 What a clause may contain</a></li><li><a href="07-03-loop-invariants.html">7.3 Loop invariants</a></li><li><a href="07-04-decreases-and-termination.html">7.4 <code>decreases</code> and termination</a></li><li><a href="07-05-functions-that-do-not-return-terminal-and-endles.html">7.5 Functions that do not return: <code>terminal</code> and <code>endless</code></a></li><li><a href="07-06-build-modes.html">7.6 Build modes</a></li><li><a href="07-07-old-and-result.html">7.7 <code>old(...)</code> and <code>result</code></a></li><li><a href="07-08-requires-as-an-expression.html">7.8 <code>requires</code> as an expression</a></li><li><a href="07-09-last.html">7.9 <code>last(...)</code></a></li><li><a href="07-10-what-the-verifier-checks-without-being-asked.html">7.10 What the verifier checks without being asked</a></li><li><a href="07-11-trusted-assumptions.html" class="current" aria-current="page">7.11 Trusted assumptions</a></li><li><a href="07-12-proof-rules.html">7.12 Proof rules</a></li><li><a href="07-13-why3.html">7.13 Why3</a></li></ul></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>7.11 Trusted assumptions</h1>
+<p>Verification reasons about your source code. Some guarantees also depend
+on things it cannot check: the compiler, the LLVM optimizer, <code>extern</code> and
+<code>asm</code> declarations, <code>verified</code> modules and raw system calls. Known
+places to watch:</p>
+<ul><li><strong>pointer provenance:</strong> converting a pointer to <code>uintptr</code> and back
+relies on how LLVM tracks which object an address belongs to (<a href="02-06-pointers.html">§2.6</a>);
+differential testing across optimization levels is the safety net;</li><li><strong><code>const</code> through <code>uintptr</code>:</strong> <code>reinterpret</code> of an integer cannot know
+that the address came from a <code>*const T</code>;</li><li><strong><code>asm</code> clobbers:</strong> that only the listed registers are changed.</li></ul>
+<div class="pager"><span>← <a href="07-10-what-the-verifier-checks-without-being-asked.html">7.10 What the verifier checks without being asked</a></span><span><a href="07-12-proof-rules.html">7.12 Proof rules</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

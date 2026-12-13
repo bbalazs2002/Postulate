@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.5 extern functions — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a><ul><li><a href="05-01-structs-and-enums.html">5.1 Structs and enums</a></li><li><a href="05-02-functions.html">5.2 Functions</a></li><li><a href="05-03-pure.html">5.3 <code>pure</code></a></li><li><a href="05-04-ref-and-ref-const-parameters.html">5.4 <code>ref</code> and <code>ref const</code> parameters</a></li><li><a href="05-05-extern-functions.html" class="current" aria-current="page">5.5 <code>extern</code> functions</a></li><li><a href="05-06-inline-assembly-standard-library-only.html">5.6 Inline assembly (standard library only)</a></li><li><a href="05-07-raw-system-calls.html">5.7 Raw system calls</a></li><li><a href="05-08-operator-overloading.html">5.8 Operator overloading</a></li></ul></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>5.5 <code>extern</code> functions</h1>
+<pre><code>extern_decl ::= "extern" "function" identifier "(" params? ")" ":" return_type
+                contract_block ";"</code></pre>
+<pre><code>extern function sys_read(fd : int64, buf : *uint8, count : uint64) : int64 [
+  requires: buf != null;
+  ensures: result &lt;= 0 || narrow::&lt;uint64&gt;(result) &lt;= count;
+];</code></pre>
+<p>An <code>extern</code> function is implemented outside Postulate. Its contract is
+<strong>trusted, not proven</strong> — a false <code>ensures</code> undermines the whole
+verification.</p>
+<ul><li>The contract block is <strong>mandatory</strong>, with at least one <code>requires</code> and
+one <code>ensures</code>.</li><li><code>terminal</code>, <code>endless</code> and <code>pure</code> may be written, with the same meaning.</li><li>Memory behind non-<code>const</code> pointer and <code>ref</code> parameters counts as
+changed by the call. <code>keep</code> on an extern is trusted.</li><li>Return values and output parameters must have types that accept any bit
+pattern (integers, <code>char</code>, floats, plain pointers). A <code>bool</code> or enum
+from foreign code is declared as an integer and converted after
+checking.</li></ul>
+<p><strong>Who may declare them.</strong> The standard library and <code>\Main</code> always; any
+other namespace only if <code>\Main</code> permits it:</p>
+<pre><code>namespace \Main;
+
+@allow_extern("\Vendor\Sqlite\");</code></pre>
+<p>Without permission, <code>extern</code> is a compile error.</p>
+<p><strong>The current, transitional interface.</strong> Until the standard library
+exists, a program declares these Linux system calls itself as <code>extern</code>
+functions. They are scheduled to move into the library.</p>
+<div class="table"><table><thead><tr><th>Name</th><th>Signature</th></tr></thead><tbody><tr><td><code>sys_read</code></td><td><code>(fd : int64, buf : *uint8, count : uint64) : int64</code></td></tr><tr><td><code>sys_write</code></td><td><code>(fd : int64, buf : *uint8, count : uint64) : int64</code></td></tr><tr><td><code>sys_openat</code></td><td><code>(dirfd : int64, path : *char, flags : int64, mode : int64) : int64</code></td></tr><tr><td><code>sys_close</code></td><td><code>(fd : int64) : int64</code></td></tr><tr><td><code>sys_mmap</code></td><td><code>(addr : uint64, length : uint64, prot : int64, flags : int64, fd : int64, offset : int64) : *void</code></td></tr><tr><td><code>sys_munmap</code></td><td><code>(addr : uint64, length : uint64) : int64</code></td></tr><tr><td><code>sys_mremap</code></td><td><code>(old_addr : uint64, old_length : uint64, new_length : uint64, flags : int64) : *void</code></td></tr><tr><td><code>sys_exit</code></td><td><code>(code : int64) : void</code> — ends the <strong>calling thread</strong></td></tr><tr><td><code>sys_exit_group</code></td><td><code>(code : int64) : void</code> — ends the <strong>process</strong></td></tr><tr><td><code>sys_clone</code></td><td><code>(flags : int64, stack : *void, parent_tid : *int32, child_tid : *int32, tls : uint64) : int64</code></td></tr><tr><td><code>sys_futex</code></td><td><code>(addr : *uint32, op : int64, val : uint32, timeout : *void, addr2 : *uint32, val3 : uint32) : int64</code></td></tr><tr><td><code>sys_gettid</code></td><td><code>() : int64</code></td></tr></tbody></table></div>
+<p>In the standard library the process-ending call is named <code>exit</code> and the
+thread-ending one <code>exit_thread</code>.</p>
+<div class="pager"><span>← <a href="05-04-ref-and-ref-const-parameters.html">5.4 <code>ref</code> and <code>ref const</code> parameters</a></span><span><a href="05-06-inline-assembly-standard-library-only.html">5.6 Inline assembly (standard library only)</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

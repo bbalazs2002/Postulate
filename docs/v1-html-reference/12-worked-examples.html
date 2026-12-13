@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>12 Worked examples — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html" class="current" aria-current="page">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>12 Worked examples</h1>
+<h2 id="greatest-common-divisor">Greatest common divisor</h2>
+<p><code>gcd_spec</code> states mathematically what the answer is; <code>lnko</code> computes it
+by repeated subtraction, and its contract ties the two together.</p>
+<pre><code>namespace \Main;
+
+pure function gcd_spec(a : uint32, b : uint32) : uint32 [
+  requires: true;
+  ensures: true;
+  decreases: b;
+] {
+  if (b == 0) {
+    return a;
+  }
+  return gcd_spec(b, a % b);
+}
+
+function lnko(x : uint32, y : uint32) : uint32 [
+  requires: x &gt; 0 &amp;&amp; y &gt; 0;
+  ensures: result == gcd_spec(old(x), old(y));
+] {
+  mut c : uint32 := x;
+  mut d : uint32 := y;
+
+  <span class="comment">// c and d always have the same gcd as x and y</span>
+  while (c != d) [
+    invariant: c &gt; 0 &amp;&amp; d &gt; 0;
+    invariant: gcd_spec(c, d) == gcd_spec(x, y);
+    decreases: c + d;
+  ] {
+    if (c &gt; d) {
+      c :- d;
+    } else {
+      d :- c;
+    }
+  }
+  return d;
+}
+
+function main() : uint32 [
+  requires: true;
+  ensures: result == gcd_spec(10, 4);
+] {
+  return lnko(10, 4);        <span class="comment">// exit code 2</span>
+}</code></pre>
+<h2 id="smaller-examples">Smaller examples</h2>
+<p>The <code>namespace</code> line and the <code>use</code> of the conversion functions are
+omitted.</p>
+<pre><code><span class="comment">// char, pointer arithmetic, conversion</span>
+function string_length(s : *char, max_len : uint64) : uint64 [
+  requires: s != null;
+  ensures: result &lt;= max_len;
+] {
+  mut p : *char := s;
+  mut end : *char;
+  mut diff : int64;
+
+  end := s + max_len;          <span class="comment">// the explicit bound that makes it terminate</span>
+  while (p &lt; end &amp;&amp; *p != '\0') [   <span class="comment">// bound tested before reading</span>
+    invariant: p &gt;= s &amp;&amp; p &lt;= end;
+    decreases: end - p;
+  ] {
+    p++;
+  }
+  diff := p - s;
+  return narrow::&lt;uint64&gt;(diff);     <span class="comment">// provably not negative</span>
+}
+
+<span class="comment">// ufloat and exponentiation</span>
+function circle_area(radius : ufloat64) : ufloat64 [
+  requires: true;
+  ensures: true;
+] {
+  const pi : ufloat64 := 3.14159265358979;
+  return pi * radius ** 2.0;
+}
+
+<span class="comment">// for, continue, break</span>
+function count_positive(arr : int32[10]) : int32 [
+  requires: true;
+  ensures: result &gt;= 0 &amp;&amp; result &lt;= 5;
+] {
+  mut count : int32 := 0;
+  mut i : int32;
+
+  for (i := 0; i &lt; 10; i++) [
+    invariant: i &gt;= 0 &amp;&amp; i &lt;= 10;
+    invariant: count &gt;= 0 &amp;&amp; count &lt;= 5;
+    decreases: 10 - i;
+  ] {
+    if (arr[i] &lt;= 0) {
+      continue;
+    }
+    if (count == 5) {
+      break;
+    }
+    count++;
+  }
+  return count;
+}
+
+<span class="comment">// foreach</span>
+function sum_array(ref const arr : int32[10]) : int32 [
+  requires: true;
+  ensures: true;
+] {
+  mut total : int32 := 0;
+  mut i : uintptr;
+  mut x : int32;
+
+  foreach (i, x in arr) [ invariant: i &lt;= lengthof(arr); ] {
+    total :+ x;
+  }
+  return total;
+}
+
+<span class="comment">// ref parameters</span>
+function swap(ref a : int32, ref b : int32) : void [
+  requires: true;
+  ensures: a == old(b) &amp;&amp; b == old(a);
+] {
+  a := b, b := a;
+}</code></pre>
+<div class="pager"><span>← <a href="11-02-excluded-or-deferred.html">11.2 Excluded or deferred</a></span></div>
+</main>
+</div>
+</body>
+</html>

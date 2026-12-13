@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.9 Resource types — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a><ul><li><a href="02-01-integer-types.html">2.1 Integer types</a></li><li><a href="02-02-bool.html">2.2 <code>bool</code></a></li><li><a href="02-03-char-and-rune.html">2.3 <code>char</code> and <code>rune</code></a></li><li><a href="02-04-floating-point-types.html">2.4 Floating-point types</a></li><li><a href="02-05-ufloat32-ufloat64-ufloat.html">2.5 <code>ufloat32</code>, <code>ufloat64</code>, <code>ufloat</code></a></li><li><a href="02-06-pointers.html">2.6 Pointers</a></li><li><a href="02-07-owning-pointers-own-t.html">2.7 Owning pointers: <code>own *T</code></a></li><li><a href="02-08-keep-pointers-that-outlive-the-call.html">2.8 <code>keep</code>: pointers that outlive the call</a></li><li><a href="02-09-resource-types.html" class="current" aria-current="page">2.9 Resource types</a></li><li><a href="02-10-arrays.html">2.10 Arrays</a></li><li><a href="02-11-sizes-lengths-and-bounds-checking.html">2.11 Sizes, lengths and bounds checking</a></li><li><a href="02-12-structs.html">2.12 Structs</a></li><li><a href="02-13-strings.html">2.13 Strings</a></li><li><a href="02-14-enums.html">2.14 Enums</a></li><li><a href="02-15-function-types.html">2.15 Function types</a></li><li><a href="02-16-generic-types-and-functions.html">2.16 Generic types and functions</a></li><li><a href="02-17-type-classes.html">2.17 Type classes</a></li><li><a href="02-18-type-equality-and-conversion.html">2.18 Type equality and conversion</a></li><li><a href="02-19-values-with-invariants-and-raw-memory.html">2.19 Values with invariants, and raw memory</a></li></ul></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>2.9 Resource types</h1>
+<p>Files, sockets, locks and other things that must be released exactly once
+are <strong>resource types</strong>, declared with <code>resource</code>:</p>
+<pre><code>resource struct File { fd : int64; }
+
+free(f : resource File) : bool [
+  requires: f != null;
+  ensures: true;
+] {
+  return sys_close(f.fd) == 0;
+}</code></pre>
+<ul><li>A resource value follows the ownership rules of <a href="02-07-owning-pointers-own-t.html">§2.7</a>: it is moved,
+never copied, and released exactly once. A resource that is never
+released is a compile error; there are no destructors and no hidden
+flush at exit.</li><li>The keyword is written <strong>wherever the type is used</strong>:
+<code>mut f : resource File;</code>, <code>ref f : resource File</code>.</li><li>A value may be <code>null</code>, which holds nothing (for example after a failed
+<code>open</code>).</li><li>Only the declaring namespace can construct a value or access its
+fields.</li></ul>
+<p><strong>Release.</strong> Every resource type <strong>must declare <code>free</code></strong>, a declaration
+form of its own, one per type. It receives the value itself (no heap
+allocation is involved), and the value counts as consumed when the body
+ends. It may return <code>void</code>, or a status because releasing can fail;
+discarding a status gives a warning. It is called like releasing memory:
+<code>free(f);</code>.</p>
+<p><strong>Using without consuming:</strong></p>
+<div class="table"><table><thead><tr><th>Passed as</th><th>Callee can read / write</th><th>Callee can release</th></tr></thead><tbody><tr><td><code>ref const</code></td><td>read only</td><td>no</td></tr><tr><td><code>ref</code></td><td>yes</td><td>only through <code>exchange</code>, leaving <code>null</code></td></tr><tr><td><code>*resource File</code> (<code>&amp;f</code>)</td><td>yes</td><td>no</td></tr><tr><td>by value</td><td>yes</td><td>yes, and must</td></tr></tbody></table></div>
+<p>Moving or releasing a resource <strong>invalidates the pointers borrowed to
+it</strong>.</p>
+<pre><code>mut f : resource File;
+f := open("data.txt");
+if (f != null) {
+  read_line(ref f);      <span class="comment">// f is still yours</span>
+  free(f);               <span class="comment">// without this: compile error</span>
+}</code></pre>
+<p>In v2 a class can be marked <code>resource</code> in the same way.</p>
+<div class="pager"><span>← <a href="02-08-keep-pointers-that-outlive-the-call.html">2.8 <code>keep</code>: pointers that outlive the call</a></span><span><a href="02-10-arrays.html">2.10 Arrays</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

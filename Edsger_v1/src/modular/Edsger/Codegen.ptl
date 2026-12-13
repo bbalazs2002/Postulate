@@ -1,8 +1,33 @@
 namespace \Edsger\Codegen;
-use \Edsger\Lexer;
-use \Edsger\Parser;
-use \Edsger\Sema;
-use \Edsger\Dynamic;
+use \Edsger\Dynamic::DynBytes;
+use \Edsger\Lexer::Token;
+use \Edsger\Lexer::is_digit;
+use \Edsger\Lexer::is_value_digit_for_base;
+use \Edsger\Parser::ASTNode;
+use \Edsger\Parser::byte_digit_value;
+use \Edsger\Parser::uint64_to_int64;
+use \Edsger\Sema::LookupResult;
+use \Edsger\Sema::Scope;
+use \Edsger\Sema::Sema;
+use \Edsger\Sema::append_byte;
+use \Edsger\Sema::append_slice;
+use \Edsger\Sema::append_str;
+use \Edsger\Sema::append_uint;
+use \Edsger\Sema::base_type_size;
+use \Edsger\Sema::bytes_equal_cross;
+use \Edsger\Sema::cast_category;
+use \Edsger\Sema::compound_op_to_binary;
+use \Edsger\Sema::dynbindings_new;
+use \Edsger\Sema::field_type_size;
+use \Edsger\Sema::find_struct_symbol;
+use \Edsger\Sema::int64_to_uint64;
+use \Edsger\Sema::is_comparison_op;
+use \Edsger\Sema::is_float_kind;
+use \Edsger\Sema::is_logical_op;
+use \Edsger\Sema::is_unsigned_for_cast;
+use \Edsger\Sema::scope_add;
+use \Edsger\Sema::sym_decl;
+use \Edsger\Sema::utf8_extra_bytes_sema;
 
 
 // =======================================================================
@@ -1732,14 +1757,19 @@ function cg_float_binop_mnemonic(cg: *Codegen, op_type: int32) : void {
   cg_byte(cg, 102); cg_byte(cg, 100); cg_byte(cg, 105); cg_byte(cg, 118);
 }
 
-// `fcmp`'s own ORDERED predicates (NaN never compares true/equal to
-// anything, including itself, under any of these -- the natural
-// default for an ordinary language comparison, and the same choice
-// `oeq`/`one`/etc. rather than `ueq`/`une` makes everywhere else this
-// kind of unordered-vs-ordered choice comes up).
+// `fcmp` predicates: ORDERED (`oeq`/`olt`/`ogt`/`ole`/`oge`, false
+// whenever either operand is NaN) for every comparison except `!=`,
+// matching IEEE-754 exactly. `!=` is the one deliberate exception: it
+// uses the UNORDERED `une`, not `one` -- IEEE-754 (and every mainstream
+// language) defines NaN as comparing unequal to everything, including
+// itself (postulate_v1_language_reference.md SS2.4's own stated rule),
+// so `NaN != NaN` must read `true`. `one` (ordered-and-not-equal) gets
+// this backwards -- it's false whenever either operand is NaN, the
+// opposite of what `!=` needs. `field_notes_for_edsger.html`'s own
+// priority-board item 05 confirmed this was wrong; fixed 2026-09-05.
 function cg_float_cmp_pred(cg: *Codegen, op_type: int32) : void {
   if (op_type == 71) { cg_byte(cg, 111); cg_byte(cg, 101); cg_byte(cg, 113); return; }
-  if (op_type == 72) { cg_byte(cg, 111); cg_byte(cg, 110); cg_byte(cg, 101); return; }
+  if (op_type == 72) { cg_byte(cg, 117); cg_byte(cg, 110); cg_byte(cg, 101); return; }
   if (op_type == 86) { cg_byte(cg, 111); cg_byte(cg, 108); cg_byte(cg, 116); return; }
   if (op_type == 87) { cg_byte(cg, 111); cg_byte(cg, 103); cg_byte(cg, 116); return; }
   if (op_type == 73) { cg_byte(cg, 111); cg_byte(cg, 108); cg_byte(cg, 101); return; }
@@ -3045,12 +3075,40 @@ function gen_addr(cg: *Codegen, s: *Sema, sc: *Scope, file_idx: uint64, e: *ASTN
   mut field_idx : uint64 := 0;
   mut idx_op : Operand := Operand { is_reg := false, reg := 0, imm := 0, is_null := false, is_float_imm := false, float_bits := 0 };
   mut r : uint64 := 0;
+  mut call_val : Operand := Operand { is_reg := false, reg := 0, imm := 0, is_null := false, is_float_imm := false, float_bits := 0 };
+  mut call_slot : uint64 := 0;
 
   if ((*e).kind == 140 || (*e).kind == 163) {
     return Operand { is_reg := true, reg := scope_reg_for_decl(sc, (*e).symbol_ref), imm := 0, is_null := false, is_float_imm := false, float_bits := 0 };
   }
   if ((*e).kind == 147 && (*e).op_type == 81) {
     return gen_expr(cg, s, sc, file_idx, (*e).left);
+  }
+  // v1.1.n (2026-09-02): a CALL_EXPR (149) reaching gen_addr at all --
+  // e.g. `expr_pos_tok(x).offset`, a struct-by-value-returning call
+  // used directly as a FIELD_EXPR/INDEX_EXPR base with no intermediate
+  // local -- has no inherent address (its value only ever lives in an
+  // SSA register once gen_expr evaluates it). Found via the first real
+  // self-hosting attempt (build/codegen compiling its own source):
+  // every fixture/smoke test up to that point always stored a call's
+  // result into a `mut` local before touching a field, so this path
+  // was never actually exercised before. Fix: materialize the call's
+  // result into a fresh, anonymous stack slot (alloca + store, exactly
+  // what a named local's own DECL_STMT does) and hand back THAT
+  // slot's address -- symmetric with every other "the base isn't
+  // already an lvalue" case this function has no trouble with.
+  if ((*e).kind == 149) {
+    call_val := gen_expr(cg, s, sc, file_idx, e);
+    call_slot := new_reg(cg);
+    cg_piece(cg, 1); cg_reg_ref(cg, call_slot); cg_piece(cg, 2); cg_piece(cg, 6);
+    cg_type(cg, s, (*e).type_file_idx, (*e).data_type);
+    cg_piece(cg, 0);
+    cg_piece(cg, 1); cg_piece(cg, 9);
+    cg_type(cg, s, (*e).type_file_idx, (*e).data_type);
+    cg_byte(cg, 32);
+    cg_operand(cg, call_val);
+    cg_piece(cg, 8); cg_reg_ref(cg, call_slot); cg_piece(cg, 0);
+    return Operand { is_reg := true, reg := call_slot, imm := 0, is_null := false, is_float_imm := false, float_bits := 0 };
   }
 
   if ((*e).kind == 151) {

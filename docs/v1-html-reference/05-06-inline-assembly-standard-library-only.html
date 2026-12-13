@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.6 Inline assembly (standard library only) — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a><ul><li><a href="05-01-structs-and-enums.html">5.1 Structs and enums</a></li><li><a href="05-02-functions.html">5.2 Functions</a></li><li><a href="05-03-pure.html">5.3 <code>pure</code></a></li><li><a href="05-04-ref-and-ref-const-parameters.html">5.4 <code>ref</code> and <code>ref const</code> parameters</a></li><li><a href="05-05-extern-functions.html">5.5 <code>extern</code> functions</a></li><li><a href="05-06-inline-assembly-standard-library-only.html" class="current" aria-current="page">5.6 Inline assembly (standard library only)</a></li><li><a href="05-07-raw-system-calls.html">5.7 Raw system calls</a></li><li><a href="05-08-operator-overloading.html">5.8 Operator overloading</a></li></ul></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>5.6 Inline assembly (standard library only)</h1>
+<p><strong>Programs reach the operating system only through the standard
+library.</strong> There is no <code>syscall</code> statement and user code has no inline
+assembly. On Linux the library's lowest layer is written with <code>asm</code>
+functions; on Windows it uses <code>extern</code> calls into system DLLs.</p>
+<pre><code>asm("x86_64") function syscall3(nr : int64, a : int64, b : int64, c : int64) : int64 [
+  requires: true;
+  ensures: true;
+] {
+  in "rax" := nr, "rdi" := a, "rsi" := b, "rdx" := c;
+  out "rax" -&gt; result;
+  clobber "rcx", "r11", "memory";
+  "syscall";
+}</code></pre>
+<ul><li>The architecture is written; a different target is a compile error.</li><li>Every input and output names a register and has a type.</li><li><code>clobber</code> is mandatory (<code>clobber none;</code> if empty). <code>&quot;memory&quot;</code> means all
+memory counts as changed.</li><li>The contract is trusted. That the instructions touch only the listed
+registers cannot be checked (<a href="07-11-trusted-assumptions.html">§7.11</a>).</li><li>There is no conditional compilation: the library keeps one directory
+per target, and the compiler picks the matching one.</li></ul>
+<div class="pager"><span>← <a href="05-05-extern-functions.html">5.5 <code>extern</code> functions</a></span><span><a href="05-07-raw-system-calls.html">5.7 Raw system calls</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

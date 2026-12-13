@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10.3 Threads and synchronization — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a><ul><li><a href="10-01-strings-and-console-i-o.html">10.1 Strings and console I/O</a></li><li><a href="10-02-memory-and-resources.html">10.2 Memory and resources</a></li><li><a href="10-03-threads-and-synchronization.html" class="current" aria-current="page">10.3 Threads and synchronization</a></li><li><a href="10-04-atomic-operations-inside-the-standard-library-on.html">10.4 Atomic operations (inside the standard library only)</a></li></ul></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>10.3 Threads and synchronization</h1>
+<p>Thread creation and joining, mutexes, condition variables and ready-made
+concurrent types such as counters and channels. User code shares data
+between threads through these.</p>
+<p>A lock is naturally a resource, so that forgetting to unlock is a compile
+error. A sketch (the interface is not designed yet):</p>
+<pre><code>use \Std\Sync;
+
+struct Queue {
+  items : int32[64];
+  head  : uint32;
+  count : uint32;
+}
+
+function push(ref m : Sync::Mutex, ref q : Queue, x : int32) : bool [
+  requires: true;
+  ensures: true;
+] {
+  mut ok : bool := false;
+  mut at : uint32;
+  mut guard : resource Sync::Guard;
+
+  guard := Sync::lock(ref m);
+  if (q.count &lt; 64) {
+    at := (q.head + q.count) % 64;
+    q.items[at] := x;
+    q.count++;
+    ok := true;
+  }
+  free(guard);                  <span class="comment">// unlock</span>
+  return ok;
+}</code></pre>
+<p>The language has <strong>no data-race protection</strong>: nothing checks that <code>m</code>
+really guards <code>q</code>, and verification assumes a single thread (<a href="11-open-points-and-exclusions.html">§11</a>).</p>
+<div class="pager"><span>← <a href="10-02-memory-and-resources.html">10.2 Memory and resources</a></span><span><a href="10-04-atomic-operations-inside-the-standard-library-on.html">10.4 Atomic operations (inside the standard library only)</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

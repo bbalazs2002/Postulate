@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11.2 Excluded or deferred — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a><ul><li><a href="11-01-open-design-topics.html">11.1 Open design topics</a></li><li><a href="11-02-excluded-or-deferred.html" class="current" aria-current="page">11.2 Excluded or deferred</a></li></ul></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>11.2 Excluded or deferred</h1>
+<ul><li>anonymous functions and closures (excluded);</li><li><code>switch</code> / <code>match</code>;</li><li>arithmetic operator overloading (excluded) and overloading <code>[]</code>;</li><li>conversions involving function types;</li><li>default bodies, associated types and higher-kinded type classes;</li><li>layout-preserving <code>ordered</code> structs and packed structs;</li><li>inline assembly for user code;</li><li>a zero-filled-memory debug build;</li><li>struct field reflection;</li><li>macros and conditional compilation;</li><li>dynamically sized arrays and a general iteration protocol;</li><li>verifying by signature that the standard library in use is the
+officially released one;</li><li>guarantees about proof coverage of a whole project (a <code>verified</code>
+module is trusted without being proven);</li><li>data-race protection.</li></ul>
+<div class="pager"><span>← <a href="11-01-open-design-topics.html">11.1 Open design topics</a></span><span><a href="12-worked-examples.html">12 Worked examples</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

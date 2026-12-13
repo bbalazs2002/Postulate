@@ -452,7 +452,7 @@ place to read the actual reasoning.
 | `v1.1.11` | `->` as implicit pointer dereference (`p->field` for `(*p).field`), postfix, same precedence tier as `.`/`[]`/`()`. Pointer-to-const: `const` gains a second position in a pointer type (`*const T`, "pointee is const", vs. today's `const p : *T`, "binding is const") — reuses the existing keyword, no new one. | Both are small, self-contained pointer-syntax additions; sequenced after function types since both also touch `->`/pointer-type parsing. |
 | `v1.1.12` | **Module system overhaul (§6)**: file discovery changes from "symbol name → filename" to "namespace path → directory, scanned for the symbol" (closes the "one file per symbol" default that made a real many-function module only work by accident, via flat visibility); new `@shadow` directive (real file-level symbol/sub-namespace override, `verified`/`unverified`-aware, `\Main`-only); symbol resolution becomes genuinely namespace-scoped (Sema builds a real per-namespace symbol table, closing today's "effectively flat and global" gap); namespace-level `use` gains `as` aliasing; new `::` separator (`\` for namespace segments, `::` for "everything after this is a symbol name," used in both a bare individual-symbol `use` and in-code prefixed access) — considered and **rejected** a namespace/symbol-name collision restriction, since `::` vs. `\` already disambiguates without it. **Also where the error-reporting discipline (above) first actually lands**: since Sema's symbol table is already being rebuilt from scratch here, it's built to accumulate every error it finds (unresolved symbol, ambiguous `use`, duplicate declaration, ...) rather than stopping at the first one, and the Parser gains real panic-mode synchronization at the same time, needed anyway once a file-discovery error partway through one `use` shouldn't block finding syntax errors elsewhere in the same file. **The Sema-accumulation half of this was pulled forward and delivered 2026-08-31** (see "Implemented: Sema multi-error accumulation" below), driven by the user's own explicit IDE-diagnostics goal rather than waiting for the rest of this row's own module-system work — the module-system pieces themselves (`@shadow`, `::`, namespace-scoped resolution) were already independently in place before that pull-forward, confirmed via this same round's black-box testing. | The single largest item in this phase — touches file discovery, Sema's symbol table, and lexer/parser grammar together, so it's sequenced as one step rather than split, to avoid half-migrating the module system. |
 | `v1.1.13` | Nested block comments (`/* */` gains real nesting — depth counter, matches OCaml/SML/Rust/Swift/D rather than C's non-nesting behavior; a `*/` that would take the counter negative is a lexer error, not reinterpreted as `*`/`/`). | Purely lexical, no dependency on anything else in this phase; sequenced last among the small items simply because it was the last one reviewed. |
-| `v1.1.14` | Self-hosting closure, phase-1 checkpoint: Edsger recompiles itself (Hoare → Edsger₁ from source; Edsger₁ → Edsger₂ from the same source; Edsger₂'s output agrees with Edsger₁'s) against the **full** syntax surface above, full regression against every existing fixture, tagged `edsger-vX.Y.Z` release, updated language reference. | The actual bootstrap goal (`Stage1/README.md`'s opening line) for this phase — only meaningful once the phase's full surface exists, since Edsger's own source will by then be free to use most of it. |
+| `v1.1.14` | Self-hosting closure, phase-1 checkpoint: Edsger recompiles itself (Hoare → Edsger₁ from source; Edsger₁ → Edsger₂ from the same source; Edsger₂'s output agrees with Edsger₁'s) against the **full** syntax surface above, full regression against every existing fixture, tagged `edsger-vX.Y.Z` release, updated language reference. **The core technical fixed point is now proven (2026-09-02, see "Achieved: build/codegen self-hosts" above)** — `build/codegen` genuinely recompiles a `::`-import-qualified copy of its own source, generation 2 passes the full fixture suite and agrees byte-for-byte with generation 1 on a second self-compile — but this is on a SEPARATE copy (`src/modular_selfhost/`), not yet the default build path, and the full regression/tag/reference-update discipline this row also promises hasn't run against it yet. | The actual bootstrap goal (`Stage1/README.md`'s opening line) for this phase — only meaningful once the phase's full surface exists, since Edsger's own source will by then be free to use most of it. |
 
 *(Documentation-only items from §6 — no compiler behavior, so no step
 number: removing the misleading `ref`-parameter note above already has
@@ -493,9 +493,9 @@ phase.
 |---|---|---|
 | `v1.3.1` | Verification contracts, part 1: grammar, all seven contextual keywords (`requires`/`ensures`/`invariant`/`decreases`/`old`/`result`/`last`), full semantic validation (§7.1–§7.2, §7.6–§7.6b, §8.1) — **plus** (§6): `decreases` becomes mandatory on **every** recursive function, not just `pure` ones (symmetric with `while`'s own existing mandatory-`decreases` rule); a separate function-level `invariant` concept was considered and **rejected** — a function's own `requires`/`ensures`, used inductively with `decreases` as the well-founded measure, already is the complete recursive-correctness proof obligation in the Why3/Hoare-logic tradition this language follows, matching how Why3 itself has no function-invariant concept either. Zero runtime cost — a normally-compiled program emits no contract code at all. | The bulk of the contract system's complexity isolated from codegen risk; everything from `v1.1.n` needs to exist first since contract expressions can mention any of it. |
 | `v1.3.2` | Verification contracts, part 2: the opt-in checked-build codegen mode (§7.3–§7.5) — runtime assertions at every specified checkpoint, halt-with-diagnostic on failure. | Split from `v1.3.1` deliberately: parsing/checking a contract correctly and *emitting code* for one are separably testable, and this is the riskier of the two. |
-| `v1.3.3` | Static verification: the Why3/WhyML translation path and `postulate verify` tool (§7.8) — modular, axiom-per-`use`d-contract, `verified`-prefix-aware, incremental per `v1.4.n`'s own shadow cache. Also where the cache's own remaining open questions (`.proof` validity relative to `unverified`-trusted axioms; a compiler-generation/build-identity component in the cache key) get resolved. | Needs `v1.3.1`'s contract grammar/semantics; entirely optional and separate from the default build, so it can land after everything the default pipeline needs. |
+| `v1.3.3` | Static verification: the Why3/WhyML translation path and `postulate verify` tool (§7.8) — modular, axiom-per-`use`d-contract, `verified`-prefix-aware, incremental per `v1.4.n`'s own shadow cache. Also where the cache's own remaining open questions (`.proof` validity relative to `unverified`-trusted axioms; a compiler-generation/build-identity component in the cache key) get resolved. | Needs `v1.3.1`'s contract grammar/semantics; built as a separate tool for SEQUENCING reasons only (it can land after everything the default pipeline needs, since the `v1.3.n` contract/Why3 machinery doesn't exist until this phase) — **not the intended final relationship between `edsger` and verification** (correction, 2026-09-02, see [[project-postulate-overview]]'s own note on this): the target end state is that a real Postulate binary is always verified, with a failed proof obligation being the same class of hard, blocking error a type error already is, not a skippable step. Only genuinely runtime-cost-bearing diagnostics (`v1.3.2`'s checked-build assertions, `v1.3.4`'s bounds-checking build) are meant to stay opt-in forever. |
 | `v1.3.4` | Bounds-checking diagnostic build (§2.7b) — array indexing checked against `lengthof` in an opt-in build. | Same opt-in-diagnostic-build mechanism `v1.3.2` already built; reuses it rather than inventing a second one. |
-| `v1.3.5` | **Compiler-enforced heap memory safety** (§6, the largest single item in this phase): one new type qualifier, `own *T` (owning pointer, vs. plain `*T`, now explicitly non-owning/observing), plus fully-automatic compiler-inserted verification, never programmer-written contracts — a single, address-keyed ghost map (`valid : address -> bool`) the compiler's own Why3 translation maintains and checks at every allocation, free, and dereference. Linear consumption of `own *T` enforced on every control-flow path (freed, returned, passed on, or stored into an `own *T` field — never left unconsumed or overwritten). A plain `*T` is verified as truly non-owning automatically too (never freed, never retained past its call) — the same check that also catches classic stack-pointer escape for free, and (`own` typed only by the allocating `std` wrapper, never by `&local`) can never apply to a stack address by construction. Composes with pointer-to-const (`v1.1.11`): `own *const T` is coherent. Closes the use-after-free gap a leak/double-free-only design would leave open, since `valid` is keyed by address, not by which pointer value/type refers to it. Explicitly flagged for precise definition at implementation time, not guessed now: exactly what "stored somewhere that outlives the call" means for a struct field / global table / handed to another function. | Depends on `v1.3.3`'s own Why3 pipeline directly — this is the pipeline's own memory-model instrumentation, not a separate mechanism bolted alongside it. Rejected alternatives (full Rust-style borrow checking; a pure hand-written-convention predicate) are recorded in §6, not repeated here. |
+| `v1.3.5` | **Compiler-enforced heap memory safety** (§6, the largest single item in this phase): one new type qualifier, `own *T` (owning pointer, vs. plain `*T`, now explicitly non-owning/observing), plus fully-automatic compiler-inserted verification, never programmer-written contracts — a single, address-keyed ghost map (`valid : address -> bool`) the compiler's own Why3 translation maintains and checks at every allocation, free, and dereference. Linear consumption of `own *T` enforced on every control-flow path (freed, returned, passed on, or stored into an `own *T` field — never left unconsumed or overwritten). A plain `*T` is verified as truly non-owning automatically too (never freed, never retained past its call) — the same check that also catches classic stack-pointer escape for free, and (`own` typed only by the allocating `std` wrapper, never by `&local`) can never apply to a stack address by construction. Composes with pointer-to-const (`v1.1.11`): `own *const T` is coherent. Casts (§6, decided 2026-10-28): an `as` with `own` on either side is a compile error (forged ownership, leaked ownership, and `own *T as own *U` too, which nothing procedural needs); observers come from `&*h`, not from a cast. Closes the use-after-free gap a leak/double-free-only design would leave open, since `valid` is keyed by address, not by which pointer value/type refers to it. Explicitly flagged for precise definition at implementation time, not guessed now: exactly what "stored somewhere that outlives the call" means for a struct field / global table / handed to another function. | Depends on `v1.3.3`'s own Why3 pipeline directly — this is the pipeline's own memory-model instrumentation, not a separate mechanism bolted alongside it. Rejected alternatives (full Rust-style borrow checking; a pure hand-written-convention predicate) are recorded in §6, not repeated here. |
 | `v1.3.6` | Adversarial test coverage (§6): deliberate fixtures that leak allocated memory on purpose and deliberately issue a use-after-free, expecting the compiler to **reject** them — not a "does it compile" smoke test, a confirmation that `v1.3.5`'s guarantees actually hold. | Only meaningful once `v1.3.5` exists; the user explicitly asked for this once Edsger's final v1 exists. |
 | `v1.3.7` | Self-hosting closure, phase-3 checkpoint, same discipline as `v1.1.14`/`v1.2.4`. | Closes this phase the same way every phase closes. |
 
@@ -507,7 +507,7 @@ separate concern from the three phases above.
 
 | Version | Adds | Why here |
 |---|---|---|
-| `v1.4.1` | Edsger can compile a **library unit**: no `main` required, output is a real object/binary meant for **dynamic linking**, not a standalone, statically-linked executable (§6.3's `_start`/`ld -static -no-pie` path stays the *default*, `main`-having case; this is a second, explicit mode). | Prerequisite for the `.pto` generation below — a `.pto` describes a compiled unit's own public interface, which presupposes compiling something that isn't necessarily a whole, linkable program. |
+| `v1.4.1` | Edsger can compile a **library unit**: no `main` required, output is a real object/binary meant for **dynamic linking**, not a standalone, statically-linked executable (§6.3's `_start`/`ld -static -no-pie` path stays the *default*, `main`-having case; this is a second, explicit mode). **Ships with** §6's type-identity marker symbols (a purely build-time check with zero bytes and zero relocations in static/freestanding images; one slot plus one load-time relocation per module and external type when dynamically linked) **and with** the itemized dynamic-linking cost statement §6 requires in the reference — see the cross-file-mismatch entry. | Prerequisite for the `.pto` generation below — a `.pto` describes a compiled unit's own public interface, which presupposes compiling something that isn't necessarily a whole, linkable program. |
 | `v1.4.2` | `.pto` generation: Edsger emits a compiled unit's own public interface (types, function signatures, contracts) as a `.pto` file, the same artifact shape `temp/Edsger-cache-system.md`'s own "Shadow Cache" sketch and `postulate_v1_language_reference.md` §6.2c's caching design already assume exists. | Needs `v1.4.1`'s no-`main` compilation mode — a `.pto` is exactly the interface of a library unit. |
 | `v1.4.3` | The shadow cache itself (`temp/Edsger-cache-system.md`'s design, reused rather than reinvented): a `.pst_cache/` (or equivalent) tree keyed by **content hash**, not timestamp, storing each compiled unit's `.pto` (interface), `.proof` (Why3 verification cache, `v1.3.3`), and `.hash` (source + dependency-interface hashes) — recompiling (and, separately, re-verifying) only the units whose own hash or whose *interface*-hash-relevant dependencies actually changed since the cache was last written. This absorbs and completes what the original plan's own `v1.1.1` ("skip recompiling an unchanged module") was reaching for, now built against the real `.pto`/`.proof` artifacts this phase produces rather than attempted early, before those existed. | Depends on `v1.4.2` (needs `.pto` to exist as the thing being cached) and `v1.3.3` (needs `.proof` to exist as the other thing being cached) — this is why it's sequenced in its own late phase rather than attempted right after the rewrite, unlike the original plan's own `v1.1.1` guess. |
 | `v1.4.4` | **Generalize the syscall interface, breaking its current platform lock-in** (flagged 2026-08-31, during the `-O`/`opt` discussion above, once it surfaced how much of the pipeline already silently assumes one exact platform): today, `extern function`'s "fixed, closed list of symbol names" (§5.2) is raw Linux x86-64 syscalls only — hardcoded syscall numbers, Codegen's `gen_syscall_extern`/`is_syscall_safe_type` lowering straight to an inline-asm `syscall` instruction under the Linux SysV syscall register convention, and a single `-mtriple=x86_64-unknown-linux-gnu` hardcoded directly into the `edsger` CLI script rather than read from anywhere. Replace this with a portable OS-primitive layer: programs keep calling the same `extern function` names/signatures they already do (`sys_read`/`sys_write`/`sys_mmap`/... or a renamed equivalent), but Codegen picks the actual lowering per target — raw syscall instruction plus its own per-architecture number table for platforms that have a stable raw-syscall ABI (Linux x86-64 today, Linux ARM64 as the first real second target), and a libc/platform-call-based lowering for platforms that don't expose one at all (macOS/Windows have no stable raw-syscall interface; everything goes through `libSystem`/Win32 instead) — selected from an actual target triple threaded through the CLI, not baked in once at a single call site. | Same "compiler capability, not language feature" character as the rest of this phase — the `extern function` surface a program writes against doesn't change, only Codegen's backend-selection logic does. Sequenced here (not earlier) because it directly builds on `v1.4.1`'s own no-`main`/non-`-static`-executable compilation mode, which already has to stop assuming there's exactly one linkable-executable shape — a portable target-triple concept and a portable syscall-lowering table are the same underlying problem surfacing twice. Deliberately **not** pulled into the current generation: this is an architecture change orthogonal to everything `v1.1.n`–`v1.3.n` are actually trying to land, and the concrete trigger for writing it down now was noticing the `-mtriple` hardcoding while wiring up `opt`, not a present need to act on it. |
@@ -1080,6 +1080,304 @@ is exactly why the user wants a real runtime-behavior test suite in
 place first, as its own pre-release step, rather than treated as an
 afterthought here.
 
+### Achieved: `build/codegen` self-hosts, for real, with a verified fixed point (2026-09-02)
+
+**Context**: started as a side effect of writing the first white-box
+tests (below) -- calling `Dynamic`/`Parser` module internals directly
+from an external `\Main` test file exposed that a plain, namespace-
+level `use \Edsger\X;` never exposes `X`'s own symbols unqualified
+(confirmed with the user: this is the language's own INTENDED design,
+chosen specifically to rule out implicit/unmarked imports -- not a bug
+to relax). The real problem: Edsger's own source (`Parser.ptl` calling
+bare `sys_mmap`, `main.ptl` calling bare `dynnodepool_new`, ...) is
+written entirely in this now-disallowed bare-cross-namespace style, so
+`build/codegen` (the real v1.1.n compiler) has never actually been able
+to compile its own source -- only the vendored, v0-era `codegen_
+selfhost` tool can, and `codegen_selfhost`'s own resolution is
+evidently more permissive (confirmed: it does allow `::`-qualified
+syntax to reach it at all -- it segfaults on the syntax outright,
+being older than the `v1.1.12` module-system rewrite that introduced
+it). Since `codegen_selfhost` cannot parse `::`, editing the real
+source in place to fix this would have broken the existing bootstrap
+pipeline -- per the user's own explicit direction, a COPY was made
+instead: `Edsger_v1/src/modular_selfhost/`, byte-identical to `src/
+modular/` except for its own `use` declarations.
+
+**Mechanical fix, `::`-qualifying every cross-namespace symbol**: a
+small script built a symbol -> declaring-namespace map from every
+`struct`/`function`/`extern function` across the five `Edsger/*.ptl`
+files, then replaced each file's blanket `use \Edsger\X;` with one
+`use \Edsger\X::Symbol;` line per symbol that file's own body actually
+references bare (comment-stripped word-scan, cross-checked against the
+map) -- converging over two passes, driven by `build/codegen`'s own
+"unknown type/identifier" errors, to 0/1/5/19/29/58 import lines for
+Dynamic/Lexer/Parser/Sema/Codegen/`main.ptl` respectively. Confirmed
+along the way: `::`-qualified single-symbol `use` (already known
+working for functions, `err_multi_file`/`ns_multi` above) ALSO works
+for importing a bare, usable TYPE NAME (`use \Ns::SomeStruct;` then
+`mut x : SomeStruct := ...;`) -- `Alias::Symbol` in TYPE POSITION
+itself is a parse error (no such grammar exists), so this individual-
+symbol-import route is the only way to reach a foreign struct name
+bare at all today.
+
+**A second, real, previously-undiscovered codegen bug, found only by
+this self-hosting attempt**: fixing the imports got `build/codegen`
+all the way to emitting a complete, ~80,000-line LLVM IR dump of its
+own source -- but with a silent (no message printed) internal error
+flag set, `Codegen.had_error`, tracked separately from `Sema`'s own
+error system precisely because it's meant to never fire on legal input.
+Root-caused by temporarily instrumenting the CANONICAL source (`src/
+modular/Edsger/Codegen.ptl`, the one `codegen_selfhost` can still
+build) with one `sys_write`-based tag per `had_error := true;` call
+site, rebuilding `build/codegen` through the ordinary `codegen_
+selfhost` route, and running THAT instrumented binary against the
+self-hosted copy -- since the failure happens inside `build/codegen`'s
+OWN already-compiled logic while it processes the copy as input data,
+there was no other way to see which of the 14 candidate sites fired
+short of rebuilding the tool that actually runs. Exactly one site fired,
+exactly once: `gen_addr`'s own final fallback (no lvalue-kind matched),
+reached with `kind=149` (CALL_EXPR). Traced to `main.ptl`'s own
+`expr_pos_tok(cast_warnings_arr[w].node).offset` -- a function that
+returns a `Token` **by value**, with `.offset` accessed directly on the
+call result, no intermediate local. `gen_addr`'s existing FIELD_EXPR/
+INDEX_EXPR cases both recurse into `gen_addr` on their own `base` when
+it isn't itself a pointer, expecting the base to already be addressable
+(an `IDENT_EXPR`, another `FIELD_EXPR`/`INDEX_EXPR`, or a `UNARY_EXPR`
+deref) -- a `CALL_EXPR` base was simply never one of the handled
+cases, because nothing in any fixture, black-box test, or white-box
+test written up to this point had ever chained a field/index access
+straight onto a struct-by-value-returning call without storing it in a
+`mut` local first (this session's own established style, followed
+without exception until `main.ptl`'s own pre-existing code turned out
+to already rely on the shorthand).
+
+**Fix**: a new `CALL_EXPR` branch in `gen_addr` (`Codegen.ptl`) --
+evaluate the call via the ordinary `gen_expr` path (a register holding
+the returned value), materialize it into a freshly-allocated, anonymous
+stack slot (`alloca` + `store`, exactly what a named local's own
+`DECL_STMT` codegen already does), and hand back that slot's address --
+symmetric with how every other "the base isn't already an lvalue" case
+this function already handles. Applied to BOTH `src/modular/` (the
+canonical, `codegen_selfhost`-buildable source -- this is a genuine
+correctness bug, not a self-hosting-only concern, so it belongs in the
+real source) and the `src/modular_selfhost/` copy.
+
+**Verified as a real, complete self-hosting fixed point**, the exact
+method `v1.1.14`'s own roadmap entry describes: rebuilt `build/codegen`
+(generation 1) with the fix via the ordinary `codegen_selfhost` route;
+generation 1 compiled the `::`-qualified self-hosting copy of its own
+source cleanly (exit 0, ~80,100 lines of IR, only the 4 pre-existing
+harmless cast warnings) -- **generation 2**; generation 2 passed the
+full `codegen_cases` fixture suite identically to generation 1, compiled
+`kitchen_sink_v1_1.ptl` with identical output, AND, recompiling the
+exact same self-hosted source a second time, produced LLVM IR **byte-
+for-byte identical** to generation 1's own output -- **generation 3
+agrees with generation 1 exactly, a genuine fixed point.**
+
+**Merged the same day, per the user's own explicit go-ahead**: `src/
+modular_selfhost/` was confirmed to differ from `src/modular/` in
+NOTHING but its own `use` lines (`diff` with every `use \Edsger\...`
+line stripped from both sides came back empty file-by-file), so it was
+copied straight over the canonical `src/modular/` and removed as a
+separate directory. `scripts/build.sh` and `Dockerfile` were updated to
+match: the OLD vendored `codegen_selfhost` can no longer parse `::` at
+all (confirmed directly -- it segfaults/parse-errors on the very first
+`::`-qualified `use` line in the now-canonical source), so it could no
+longer serve as stage 1's own tool. In its place, a NEWLY vendored
+binary, `vendor/codegen_v1_seed/` -- the actual self-hosted `build/
+codegen` this same investigation produced, extracted the same way
+`codegen_selfhost` itself always was (a known-good binary, checked in,
+not rebuilt from source on every image build) -- is now stage 1's tool.
+`build.sh` itself is now a genuine two-stage bootstrap: stage 1
+(`codegen_v1_seed`) compiles `src/modular/` fresh, stage 2 (that
+freshly-built binary) compiles the SAME source again, and stage 2's
+output is what `build/codegen` actually ships as -- re-verifying the
+self-hosting fixed point on every single build from here on, not just
+the one time this section's own investigation checked it by hand.
+`codegen_selfhost` stays vendored for provenance/history; it's simply
+off the active build path now. Re-verified after the merge: full
+`codegen_cases`/black-box regression suite unaffected, AND the white-
+box `DynNodePool` test below -- blocked by the pre-merge resolver gap
+when this section was first written -- now compiles and passes cleanly
+against the real canonical source.
+
+### Started: white-box tests, calling compiler internals directly (2026-09-02)
+
+Deliberately distinct from the black-box suite below: instead of
+compiling a whole `.ptl` program through the CLI and checking the
+observable outcome, these call specific internal functions/structs
+from `Edsger/Dynamic.ptl`/`Edsger/Parser.ptl` etc. directly from an
+external `\Main` test file, examining the actual algorithm's own
+behavior against its documented contract -- exactly the two examples
+the user named (the growable-buffer "abstract file stream," and AST
+tree construction). New home: `Edsger_v1/tests/whitebox_cases/`. This
+is also what surfaced the whole `use`-resolution/self-hosting
+investigation above -- writing these tests is what first tried calling
+`Dynamic`/`Parser` symbols through a plain namespace-level `use` and
+found it doesn't work.
+
+**`test_dynbytes.ptl`**: calls `dynbytes_new`/`dynbytes_ensure`/
+`dynbytes_push_byte`/`dynbytes_free` directly, checking the growable-
+buffer algorithm's own documented contract precisely -- growth happens
+in exact whole-`chunk` steps (4 -> 8 -> 12, deliberately chosen to
+diverge from what capacity-doubling would produce, 4 -> 8 -> 16, at
+the third step specifically so the two policies can't be confused by
+coincidence), `ensure()` for an already-satisfied size is a true no-op,
+and every byte written before either grow reads back correct afterward
+(the real content-preservation guarantee a relocating `sys_mremap(...,
+MREMAP_MAYMOVE)` has to uphold). 6/6 checks pass.
+
+**`test_dynnodepool.ptl`**: calls `dynnodepool_new`/`dynnodepool_alloc`
+directly on a deliberately small `chunk_cap` (4), allocating across
+THREE chunk boundaries while continuously re-reading fields written
+into EARLIER chunks' nodes. This is the direct regression test for the
+real pointer-invalidation segfault fixed earlier this project (the old
+mremap-based node pool could relocate mid-parse, dangling any live
+`*ASTNode`) -- proving the chunked/segmented replacement's own core
+promise (a returned node pointer is valid for the pool's entire
+lifetime, no matter how many further chunks get linked on after it) far
+more precisely than any source-text black-box test could reach. 6/6
+checks pass. (Also incidentally surfaced a small, understood
+consequence of how `extern function`s compile: the same extern name
+declared in two different namespaces both actually used in one program
+collides as a genuine LLVM-level "invalid redefinition of function"
+once assembled, since `extern function sys_write` compiles to one
+globally-named `@sys_write` regardless of which Postulate namespace
+declared it, and Sema's own duplicate-declaration check is namespace-
+scoped so it never sees this coming. Not a bug to fix here -- reuse the
+already-declared extern (`use \Edsger\Lexer::sys_write;`) instead of
+redeclaring it, exactly as `test_dynnodepool.ptl` itself now does --
+but worth remembering as a real, silent-until-`llc` failure mode for
+any future test/program that reaches for a syscall wrapper a `use`d
+module already declares.)
+
+**Done the same round**: the two flagged follow-ups above, both green.
+
+**`test_sema_algorithms.ptl`**: hand-builds a tiny source buffer (two
+structs, two functions covering every type shape `types_equal` branches
+on) and drives `tokenize_all`/`parse_program`/`declare_program`/
+`compute_all_struct_sizes` directly, then inspects the result two ways.
+First, `compute_struct_size`'s own field-reordering: `Padded`'s fields
+are written `a(uint8) b(int32) c(uint8)` (deliberately NOT best-fit) and
+must relink to `b, a, c` (descending alignment, then descending size,
+stable for ties) -- checked by reading the actual source bytes at each
+relinked field's own token offset, not just the final size/align.
+Second, 11 direct `types_equal` calls spanning every branch the
+function has: alias unification (`int32`==`int`), width/signedness
+mismatches, pointer-depth sensitivity (`*int32` vs `**int32`), the
+`bool`/`char`/`void` special-cases (deliberately excluded from the
+general numeric-kind unification so `char` never silently matches
+`uint8` despite sharing a width), and struct-by-name equality (two
+independently-parsed `Padded` references compare equal; `Padded` vs
+`OtherStruct` doesn't). 14/14 checks pass.
+
+**A real setup bug found and fixed while writing this file, worth
+naming since it will bite the next person too**: the Parser's own `src`
+and Sema's `buffers[file_idx].bytes` MUST be the exact same `DynBytes`.
+Sema's own field-/struct-name lookups (`sym_src`, `find_struct_symbol`,
+...) read source TEXT back out of `buffers[file_idx]` by offset -- an
+initial version of this test fed the Parser a separate buffer built
+just for it, leaving Sema's own `buffers[0].bytes` as untouched,
+uninitialized stack memory, which segfaulted the instant `declare_
+program` tried to read a struct name through it. `main.ptl`'s own real
+setup never has two buffers to mix up, because it only ever has the
+one -- worth remembering for any FUTURE white-box test that drives
+`declare_program`/decoration directly.
+
+**`test_lexer_algorithms.ptl`**: direct input/output-pair checks against
+six pure (compile-time-only) functions, no parser needed at all --
+`is_value_digit_for_base` (including the exact historical bug this
+project already found and fixed: `'e'` must be a valid hex digit but
+NOT a valid base-10 value digit, or a based-form literal's own exponent
+marker gets silently swallowed as one more mantissa digit),
+`utf8_extra_bytes` (lead-byte to continuation-byte-count, all four
+UTF-8 lengths), `compute_int_value` (based-form decoding: `16nFF`=255,
+`2n1010`=10, `10n42`=42), `count_utf8_codepoints` (a real multi-byte
+character, "café" -- 5 raw UTF-8 bytes, 4 codepoints), and
+`count_decoded_string_bytes` (escape collapsing: `a\nb` as 4 RAW source
+bytes decodes to 3 real bytes; `abc` with no escapes stays 1:1). 16/16
+checks pass.
+
+All four white-box tests (this section's own `test_dynbytes.ptl`/
+`test_dynnodepool.ptl` above, plus these two) re-verified together
+after every later change this same day (the self-hosting merge, the
+`gen_addr` fix) -- still 6/6, 6/6, 14/14, 16/16.
+
+### Decided checkpoint: verification is mandatory, integer overflow policy, and the `nsw`/`nuw` discharge rule (2026-09-05)
+
+Prompted by re-reading `field_notes_for_edsger.html`'s cross-language
+bug survey and its fixed-width-integer-overflow findings (C's signed-
+overflow UB exploited by optimizers to delete bounds checks; Rust's
+debug-vs-release wraparound split). Two decisions came out of this,
+the second correcting a wrong framing in the first draft of the
+discussion.
+
+**1. Verification is the mandatory, permanent target of the default
+pipeline — not a parallel, opt-in mode.** An earlier draft of this same
+discussion modeled three co-equal, permanent build modes (plain /
+checked / statically verified). That framing is wrong and is
+explicitly retracted: static verification (`v1.3.3`, the Why3/WhyML
+path and `postulate verify`) is described as "entirely optional and
+separate from the default build" **only because it doesn't exist yet**
+— once built, the intended end state is that `edsger`'s own default
+pipeline includes it, and a failed proof obligation is a hard compile
+error, the same severity class a type error already is. See the
+`v1.3.3` row in the version table above (§4) and
+`[[project-postulate-overview]]` for the full correction. **The only
+things actually meant to stay optional forever are the two build modes
+that cost real runtime overhead and exist as development aids, not as
+the verification story itself**: `v1.3.2`'s checked-build runtime
+assertions and `v1.3.4`'s bounds-checking build (array indexing against
+`lengthof`). §5's "what's deliberately not in this plan" list has been
+corrected to match: the per-module `verified`/`unverified` trust flag
+(§6.2, `@autoload`/`@shadow`'s third argument) is **not** a general
+escape hatch from verification — it means the flagged module's own
+claims are accepted as **axioms**, exactly Why3's own axiom concept,
+so that code depending on an already-proven module (this project's own,
+cached via the `v1.4.2` shadow cache) or a trusted third-party module
+(no `.proof` files available, but explicitly trusted rather than
+re-derived) never has to redundantly re-verify something already
+settled. A future idea, explicitly **not** in this plan: a vendor
+code-signing system so `verified` on third-party code means more than
+self-declaration — parked, not designed, see
+`[[project-postulate-roadmap]]`.
+
+**2. Integer overflow policy: silent wraparound stays the permanent
+default arithmetic semantics for every Postulate program**, chosen
+because it is total and always-defined (zero verification friction —
+Why3's own bitvector/`mach.int`-style theories model bounded, wrapping
+integers natively) and because the already-planned contract system
+(`requires`/`ensures`) more idiomatically covers "prove this specific
+operation can't overflow" than a separate `checked_add`/`saturating_add`
+API family would (rejected: it would duplicate what contracts already
+express, for no proof-system benefit). `v1.3.3`'s WhyML translation
+generates an implicit "no overflow" proof obligation for **every**
+arithmetic operation automatically — no new Postulate syntax, mirroring
+the standard SPARK Ada/Dafny/Frama-C technique for auto-generated
+verification conditions.
+
+**3. `nsw`/`nuw` become strictly proof-gated codegen annotations, never
+a frontend guess.** Codegen emits `nsw`/`nuw` on a given `add`/`sub`/
+`mul` if and only if that specific operation's own no-overflow
+obligation has actually been discharged — either proved directly by
+`v1.3.3` on this build, or resting on a `verified`-trusted axiom (a
+proof relative to a trusted premise is still a proof, exactly as any
+Why3 proof is relative to whatever axioms it starts from). This is what
+keeps proof-gating cheap in practice: code built on an already-verified
+or explicitly-trusted module gets the optimized flags without having to
+re-derive that module's own correctness on every build. An operation
+whose obligation is neither discharged nor axiom-backed gets plain,
+total, wraparound semantics — no `nsw`/`nuw`, no `poison` — closing the
+exact UB-exploitation risk class (signed-overflow-based loop/check
+elimination) the C survey found. **Current bootstrap-era reality**:
+since `v1.3.3` doesn't exist yet, every arithmetic operation Edsger
+emits today falls on the plain-wraparound branch — confirmed via `grep`
+that `Codegen.ptl` currently emits zero `nsw`/`nuw` anywhere. This is
+sequencing, not the permanent design: once `v1.3.3` lands, operations
+whose safety is actually established start picking up the flags,
+nothing about today's silent-wrap behavior needs to change for programs
+that stay unproven.
+
 ### Started: the first real black-box test suite, plus two real bugs found and fixed (2026-08-31)
 
 The user's own explicit reasoning for starting this now rather than
@@ -1644,8 +1942,15 @@ runners actually use, unchanged from before.
 
 Everything the reference's §11 lists as **deferred beyond v1** stays
 deferred here too: static verification's whole-project completeness
-guarantee beyond the per-module, opt-out-able coverage `v1.3.3`
-provides; a `string`/console-I/O/threading standard library
+guarantee beyond the per-module coverage `v1.3.3` itself provides
+(module-by-module, each one either proved or explicitly marked
+`unverified`/trusted-axiom per §6.2's `verified`/`unverified` flag —
+that per-module trust marking is a permanent, legitimate feature for
+genuinely unverifiable primitives like externs/syscalls, **not** a
+general escape hatch from verification as a whole; see the `v1.3.3` row
+above and [[project-postulate-overview]] for why the *pipeline's own*
+default is meant to require verification, not merely offer it); a
+`string`/console-I/O/threading standard library
 implementation (the *type-level* design for `string`/`rune`/
 `rune_string` is decided, §6 below — building the actual library isn't
 in this plan); struct field reflection; a general FFI; OOP-style
@@ -1825,6 +2130,17 @@ v0→v1 tightening that already exists, not a new decision.
     use \Physics;
     // ... Math::Vector / Physics::Vector in code, never bare
     ```
+  - **Group import uses `::{...}`, not `\{...}` — decided
+    2026-10-28.** Under the `\`-joins-namespace-segments, `::`-marks-a-
+    symbol rule above, the group form's old spelling `use
+    \Core\Math\{Matrix as MTX, Vector};` reads as if the braces held
+    further *namespace segments*. The group lists *symbols*, so its
+    correct form is `use \Core\Math::{Matrix as MTX, Vector};` —
+    the same `::` as a single-symbol import, just with several names.
+    Each listed symbol is exposed bare (or under its `as` name),
+    exactly as if it had its own `use \Core\Math::Name;` line. The
+    current parser still accepts only the old `\{` spelling — an
+    implementation lag, not a reason to keep it.
 - **Nested block comments.** `/* ... */` currently closes on the first
   `*/` seen, C-family style — a `/*` appearing inside an already-open
   comment has no special meaning. Changes to real nesting, matching
@@ -2060,6 +2376,105 @@ v0→v1 tightening that already exists, not a new decision.
     function that itself might retain it further. The user explicitly
     asked for this to be pinned down precisely at implementation time,
     not guessed at now.
+  - **Copying a value that contains an `own *T` — decided 2026-10-28
+    (proposed in the discussion, accepted by the user).** The gap: the
+    linear-consumption rule covered `own *T` locals, parameters and
+    struct fields as move targets, but not what a copy of a composite
+    holding one means — `s2 := s1` for a struct with an `own` field, a
+    by-value parameter or `return` of such a struct, a struct or array
+    literal field, an array element read out, or an owning handle read
+    through a plain observer (`*q` with `q : *own *U`). Each would
+    duplicate ownership. Four rules close it:
+    1. **Owning types.** `own *T`, and every struct or array that
+       contains one at any depth (through fields or elements), is an
+       *owning type*. Owning types are never copied: every by-value use
+       — the right-hand side of `:=`, a by-value argument, a `return`
+       value, a struct or array literal field — is a **move**. Every
+       non-owning type keeps today's by-value copy semantics unchanged.
+    2. **Only a whole variable can be moved** — a local, or a by-value
+       parameter. After the move the variable counts as *unassigned*,
+       which reuses item 09's definite-assignment check instead of a new
+       mechanism: reading it is a compile error, and assigning it a new
+       value makes it usable again. The linear rule generalizes
+       accordingly: every owning variable is consumed exactly once on
+       every path, either moved as a whole or with all its owning parts
+       emptied (rule 4).
+    3. **Anything else is taken out by exchange, never moved** — a
+       field (`b.page`), an array element, a place behind a pointer
+       (`*q`, `q.f`), and a `ref` parameter (that is the caller's
+       storage). A new builtin, `exchange(ref place, value)`, returns
+       the old value and stores the new one in the same step, so the
+       place never becomes invalid (Rust's `mem::replace`). Since it
+       writes the place, the place is passed with `ref`, as at every
+       other mutating call site.
+    4. **An `own *T` may be `null`**, meaning "owns nothing" — what
+       makes rule 3 usable, as the replacement value. The verifier
+       tracks null-ness: a dereference already requires `valid(p)`,
+       which `null` never satisfies; freeing requires proving `p !=
+       null`; and at the end of its scope, every owning part of a
+       variable must be either consumed or proven `null`.
+    ```postulate
+    struct Page { bytes: uint8[4096]; }
+    struct Buffer { page: own *Page; used: uint32; }
+
+    function reset(b: Buffer) : Buffer [ requires: true; ensures: true; ] {
+      mut c : Buffer;
+
+      c := b;          // move: b counts as unassigned from here on
+      c.used := 0;     // not an owning field: an ordinary write
+      return c;        // move: ownership goes to the caller
+    }
+
+    function detach(ref b: Buffer) : own *Page [ requires: true; ensures: true; ] {
+      return exchange(ref b.page, null);   // the caller's b stays valid, page null
+    }
+    ```
+    **Cost** (per the cost-transparency rule): none at run time, in
+    any build. Everything above is checked at compile time; unlike
+    Rust, no run-time drop flags are needed for conditional moves,
+    because Postulate has no implicit destructors to run; and
+    `exchange` is one load and one store, written explicitly by the
+    programmer. A kernel image pays nothing.
+    - **Arrays with an owning element type are allowed; only the
+      operations that would duplicate ownership are banned** (the
+      user's call, 2026-10-29, revising a same-day-earlier draft that
+      banned such arrays outright — that would have excluded a useful
+      construct). An array's element type is either owning or not, so
+      either every element is an owner or none is. Allowed: declaring
+      one (unassigned, or broadcast-initialized with `null`); moving it
+      as a whole variable (rule 2); `exchange(ref t[k], v)` on an
+      element (rule 3); observing through an element (`t[k].f` reads
+      through the handle, `&t[k]` is a plain pointer to the slot);
+      passing it by `ref` or `ref const`; and the by-reference
+      `foreach`. Banned, each because it would leave two owners: a
+      by-value read of an element (`x := t[k]`, `f(t[k])`, `return
+      t[k]` — use `exchange` instead), broadcast-initializing with a
+      non-`null` owning value (one owner copied into every slot), a
+      whole-array copy from anything that isn't a whole variable (an
+      array-typed struct field: `exchange` again), and the by-value
+      `foreach`.
+      - **The consequence that still needs quantifiers**: at the end of
+        an owning array's scope, unless it was moved as a whole, every
+        element must be proven consumed or `null`. Emptying the array
+        element by element needs a loop invariant like "for all `j <
+        i`, `t[j] == null`", which the contract language can't state
+        yet. A proposal that quantifiers ship no later than `v1.3.5`
+        itself (the version that introduces `own *T`, so this gap never
+        exists in a released version) was not confirmed: the user moved
+        quantifiers to a design step of their own (2026-10-29, "Queued
+        design topics" below), and this timing question goes there.
+    - **Quantifiers in the contract language: must come, in a later
+      Edsger version** (the user's explicit requirement, 2026-10-28).
+      Neither reference has `forall`/`exists` today, and without them
+      nothing non-trivial can be stated about a whole array — not
+      "sorted", not "every slot initialized", not "every element
+      `null`". Why3 supports quantifiers natively, so the verifier side
+      is cheap; the language side (syntax, bounded ranges, how a
+      quantified claim is discharged in practice) is still to be
+      designed. Owning arrays (above) are the first concrete client.
+    - **Generalized to every resource** (the user's call, 2026-10-29):
+      streams, OS handles and sockets follow these same rules, as a
+      general convention. See "Queued design topics", item 1.
   - **`own` can never apply to a stack address — free, by construction,
     not a special-cased check.** `&local` (address-of a local) is
     typed as plain `*T` by the `&` operator's own typing rule, full
@@ -2068,6 +2483,41 @@ v0→v1 tightening that already exists, not a new decision.
     the same as any other wrong-type assignment; there is no separate
     "is this address secretly a stack address" runtime or semantic
     check to write.
+  - **Casts and `own` — decided 2026-10-28 (the user's call).** Found
+    while answering whether a `foreach` element pointer could be freed
+    after the loop (see the `foreach` entry): the statement "only the
+    allocating wrapper produces `own *T`" was intent, not a rule — no
+    restriction on `as` backed it. Now: **an `as` with `own` on either
+    side is a compile error** — into `own`, out of `own`, and between
+    two `own` types.
+    - **Into `own`** from anything non-owning (`*T`, `*const T`,
+      `*void`, `uintptr`, any integer): it would forge ownership. A
+      plain `*T` to the start of a heap array, cast to `own *T` and
+      freed, frees the whole allocation, and the real owner's later
+      free is a double free; for a stack address or an interior pointer
+      it frees memory that was never allocated as such.
+    - **Out of `own`** into anything non-owning: the owning handle
+      would become a mere observer, leaving nobody responsible for the
+      free — a leak. The user named `own *T as *T`; the same reasoning
+      covers `*void`, `uintptr` and integer targets, so they are banned
+      too.
+    - **Between two `own` types** (`own *T as own *U`): first drafted as
+      allowed, then dropped the same day (the user's call) because
+      nothing in today's procedural language needs it. The typed
+      allocating wrapper already returns the right `own *T`; viewing a
+      buffer as another type works through a plain pointer (`&*h as
+      *Header`), with ownership staying where it was; and reusing memory
+      freed as one type for another (slab and arena allocators) is the
+      allocator's own business, which belongs to the sanctioned
+      raw-memory-to-`own` path, not to user-level casts. Dropping it
+      also means that the pointee type of an `own *T` is always the type
+      it was allocated as, so the free can never be handed a pointee
+      size that doesn't match the allocation. It may come back with
+      Noam's object model (`own *Derived` → `own *Base`).
+    - **Getting an observer needs no cast**: `&*h` (or `&h[i]`) is a
+      plain `*T` by the `&` operator's typing rule, and doesn't consume
+      `h`. For a raw address, `&*h as uintptr` goes through a plain
+      pointer, which is unrestricted.
   - **A plain, non-owning `*T` remains the right (and sufficient) type
     for general-purpose traversal/utility functions** — e.g. a
     `map`-style helper that walks `[p, p + len)` applying an operation
@@ -2185,16 +2635,62 @@ v0→v1 tightening that already exists, not a new decision.
   exist yet (§5 lists a standard library as deferred beyond this plan
   entirely) — recorded here so the naming is already decided whenever
   a `std` actually gets built.
-- **Remove a misleading note from §5.3a (`ref` parameters).** The
+- **Replace a misleading note in §5.3a (`ref` parameters) — expanded
+  2026-09-05 with real replacement content, not just a deletion.** The
   current text ("A `ref` parameter may not also be a composite type
   passed alongside §3.9's by-value copying rule...") reads as if `ref`
   is restricted away from struct/array types — it isn't (the language
   has no syntax to mark a parameter "by-value" in the first place, so
   a parameter being *both* `ref` and by-value-copied was never
   reachable to begin with; the note was trying to state that
-  impossibility, confusingly). Delete it outright rather than
-  reword it — it isn't adding information once the actual by-value
-  default is understood.
+  impossibility, confusingly). Originally slated for outright deletion;
+  now replaced with two things actually worth stating explicitly:
+  1. **The by-value default is full, unqualified deep copy — every
+     level of nesting, always.** A struct/array parameter, return
+     value, or `:=` copy source (§4.2) copies its *entire* value,
+     recursively through every nested struct/array field, not a
+     shallow/reference-style copy of any kind. **If a program wants
+     anything other than a full copy — sharing, aliasing, a handle to
+     one underlying instance — that is never the default; it must be
+     built explicitly**, today via an explicit pointer field/parameter
+     (`*T`, a real, visible address the programmer chose to share), and
+     later via `own *T` (`v1.3.5`) for a verified-owning handle. There
+     is no "shallow copy" language feature to reach for by accident.
+  2. **`ref` is not a copy-avoidance special case of the by-value rule
+     — it's a structurally distinct parameter-passing mode**, worth
+     spelling out precisely because it's easy to under-explain as "like
+     `*T` but nicer syntax": a `ref x : T` parameter is a restricted,
+     non-reseatable **alias** to the caller's own storage, not a
+     first-class pointer *value*. Concretely, contrasting `f(ref x)`
+     against `f(&x)` calling a `*T` parameter `p`: `p` can be
+     reassigned inside the function (`p := p + 1;`, `p := &other;`,
+     losing the connection to `x` entirely), can be `null`, supports
+     full pointer arithmetic/comparison/`as`-casting (§2.5) — none of
+     which apply to `ref x`, which always, for the whole function
+     body, names exactly the one storage location the caller supplied,
+     never reseatable, never null, no arithmetic. The call-site
+     requirement is actually identical for both (`ref x` and `&x` both
+     require `x` to be a real lvalue, §3.10) — the difference is
+     entirely in what the callee is permitted to *do* with what it
+     received, not in what the caller must supply. Worth noting: this
+     also means `ref` falls entirely outside the pointer-provenance
+     risk class discussed above (no `uintptr` roundtrip, no arithmetic,
+     nothing to reseat) — it's the safe end of a spectrum `*T` sits at
+     the general-purpose, riskier end of.
+  3. **A documented (non-enforced) style guideline, decided 2026-09-05,
+     directly motivated by the `f(ref x)` vs. `f(&x)` contrast just
+     above**: prefer `ref` over a raw pointer parameter wherever `ref`
+     is actually sufficient (i.e. the callee never needs to reseat the
+     parameter, accept `null`, or do pointer arithmetic/comparison on
+     it — just read/write the caller's one value). Not a compiler-
+     enforced rule, purely rule-of-thumb wisdom: a `ref` parameter is
+     narrower on every axis above, which is exactly what makes it
+     safer by construction — no reseating bug is possible, no null
+     check is needed, and (per the pointer-provenance entry above)
+     it's entirely outside that whole risk class, since there's no
+     `uintptr` roundtrip or arithmetic to worry about in the first
+     place. Reach for `*T` only when the extra generality (nullability,
+     reseating, arithmetic) is actually needed, not by default.
 - **A documented (non-enforced) naming convention**: `std` struct/
   function names start lowercase, user-defined ones start uppercase.
   Not a compiler-checked rule — just written down as guidance, since
@@ -2243,6 +2739,2117 @@ v0→v1 tightening that already exists, not a new decision.
   v1's own design has to make this call one way or the other before
   v1 is considered finished, not just quietly ship without generics
   bounds and call it done.
+- **Signed integer division/remainder semantics, decided 2026-09-05 —
+  document this one with real care: getting the description wrong has
+  a direct, observable runtime-cost consequence for every program that
+  divides, not just a cosmetic documentation error.** Two's-complement
+  has exactly one asymmetric edge: an N-bit signed type's range is
+  `[-2^(N-1), 2^(N-1)-1]`, one value short on the positive side. This
+  breaks two different operations, and they must **not** be conflated
+  in the reference — they get different treatment:
+  1. **Negation, `-INT_MIN`** (mathematically `2^(N-1)`, unrepresentable)
+     — already fully covered by the general wraparound policy (see this
+     plan's own "Decided checkpoint: verification is mandatory, integer
+     overflow policy, and the `nsw`/`nuw` discharge rule," 2026-09-05):
+     the hardware's native two's-complement negation already produces
+     the wrapped result (`-INT_MIN == INT_MIN`) for free. No special
+     case, no runtime cost, nothing new to specify beyond the general
+     policy.
+  2. **Division/remainder, `INT_MIN / -1` and `INT_MIN % -1`** — this is
+     the one that actually needs new specification, because unlike
+     every other arithmetic operator, **the hardware does not offer a
+     free, always-defined path here.** x86's `idiv` instruction faults
+     (`#DE`, surfaces as `SIGFPE` on Linux) on exactly this input —
+     LLVM's own language reference documents `sdiv`/`srem` as undefined
+     on it for the same reason (the instruction lowers straight to
+     `idiv`). This is mechanically the same trapping condition as
+     **division by zero** (`idiv` faults on both `divisor == 0` and
+     `divisor == -1 && dividend == INT_MIN`) — the two should be
+     documented and implemented as one combined guard on the same
+     instruction, but they get **different resolutions**, and the
+     reference must state both explicitly, not just one:
+     - `INT_MIN / -1` and `INT_MIN % -1` are **defined to yield
+       `INT_MIN`** — the correctly-truncated wraparound result (the
+       same "truncate the true mathematical result to this width"
+       story every other operator already tells), substituted instead
+       of letting `idiv` execute.
+     - Division/remainder by zero has **no** such candidate value —
+       mathematically meaningless, not just unrepresentable — so it
+       stays a real, controlled trap (a defined halt/diagnostic, not a
+       raw `SIGFPE`), never a substituted number.
+  - **The actual codegen mechanism, and why its cost is not fixed —
+     this is the part that most needs to be unambiguous in the
+     reference, per the user's own explicit concern that a wrong
+     verification result has a real runtime-cost consequence, not just
+     a correctness one:**
+     - `v1.3.3` generates an implicit proof obligation for **every**
+       signed `/`/`%` operation: divisor is never `0`, and never `-1`
+       simultaneously with the dividend being this width's `INT_MIN`.
+     - **If discharged** (proved this build, or resting on a
+       `verified`-trusted axiom — see the verification-mandatory
+       correction in `[[project-postulate-overview]]`) — Codegen emits
+       the bare `sdiv`/`srem`, no guard, **zero added runtime cost**.
+       This is the path a well-specified program (e.g. one with a
+       `requires divisor != 0` contract the type/range system can
+       actually use) reaches.
+     - **If not discharged** — Codegen inserts an explicit runtime
+       guard before the instruction (check `divisor == 0` → trap;
+       check `divisor == -1 && dividend == <width's INT_MIN>` →
+       substitute `INT_MIN`; otherwise execute the real `idiv`/`irem`).
+       This has a real, nonzero, per-division cost — two comparisons
+       and a branch — **the reference must say this plainly**: an
+       unverified division is not free the way unverified addition is,
+       because addition's safety net is a hardware-native wraparound
+       with no extra instructions, while division's safety net is a
+       compiler-inserted branch. Understating this (e.g. describing
+       division as "just as free as the other operators, if unproven")
+       would be a real, misleading omission given how central "no
+       hidden runtime cost" is to this language's own design premise.
+     - **Current bootstrap-era reality**: since `v1.3.3` doesn't exist
+       yet, every signed division in Edsger today would need the full
+       runtime guard unconditionally (not yet implemented in
+       `Codegen.ptl` as of this writing — confirmed via `grep`, no
+       `sdiv`/`INT_MIN` guard exists there yet; this is a real,
+       tracked gap, not a documented-and-shipped behavior).
+  - **Not decided here, flagged for whenever this is actually
+     implemented**: the exact diagnostic/exit-code shape of the
+     division-by-zero trap (matching Hoare's own `POSTULATE_STACK_CHECK`
+     convention of a specific, documented exit code would be
+     consistent with existing precedent, but no code number is chosen
+     yet).
+- **Pointer&harr;`uintptr`&harr;pointer round-trips: a documented usage
+  discipline, plus a new reference section cataloging Edsger's own
+  toolchain-trust assumptions — decided 2026-09-05.** Motivated by
+  `field_notes_for_edsger.html`'s own priority-board item 04
+  (pointer/`uintptr` provenance loss under optimization). Unlike the
+  overflow/division items above, this one is **not** a gap in the
+  language's own defined semantics — §2.5's conversion table already
+  fully specifies `*T` to/from `uintptr` as "the raw address," and
+  nothing here changes that definition. The open risk lives entirely
+  in whether `opt`'s actual LLVM passes correctly *implement* that
+  already-correct definition under aggressive alias analysis, which is
+  a real, non-hypothetical miscompilation class in C/Rust history
+  (never a mere "weaker optimization" — the wrong-direction failure
+  mode is the optimizer wrongly assuming **no** aliasing and silently
+  reordering/eliminating a load or store, not just failing to optimize
+  something).
+  - **Two cases, confirmed by reading `Codegen.ptl`'s own lowering,
+    that must not be conflated**: (1) a pointer minted fresh from a
+    foreign/kernel address (`sys_mmap`'s return, `uintptr as *T`) has
+    no prior Postulate-side provenance to lose — `inttoptr` here is
+    always safe, the sanctioned and only real use of this conversion
+    direction today. (2) Round-tripping an **existing** Postulate
+    pointer through `uintptr` (`p as uintptr`, arithmetic, `... as
+    *T`, dereference) is the risky case — confirmed the language
+    already has a provenance-safe alternative for it: pointer
+    arithmetic (`p + n`, §2.5) lowers via `getelementptr`, which never
+    leaves pointer type and so never raises this question at all.
+  - **Preferred-method rule, to be stated explicitly in the
+    reference**: whenever a live pointer to rebase from is available,
+    built-in pointer arithmetic (`p + n`/`p - n`, §2.5) is the
+    preferred, provenance-safe way to compute a new address — **not**
+    `(p as uintptr) + n as *T`. The `uintptr` round-trip is reserved
+    for genuinely opaque/foreign addresses with no existing Postulate
+    pointer to arithmetic against (the syscall-boundary case above).
+  - **New reference section, exact number/placement decided at the
+    batch update: a catalog of the specific properties of the
+    underlying LLVM/`opt` toolchain that Edsger's own correctness
+    depends on, beyond the language's own defined semantics** — the
+    user's own explicit request. This is a distinct kind of entry from
+    ordinary language-semantics documentation: it's a **trust-boundary
+    list**, marking every place where "the reference defines X"
+    and "`opt` actually implements X correctly" are two separate
+    claims, the second resting on the LLVM backend rather than on
+    anything Postulate's own compiler or Why3 verification controls.
+    Pointer-provenance handling in `ptrtoint`/`inttoptr` round-trips is
+    this catalog's first, motivating entry. **Explicitly not something
+    `v1.3.n` verification can close**: Why3 verification proves a
+    Postulate program correct relative to the *language's own*
+    defined semantics (what the reference says `uintptr` conversions
+    mean) — it does not, and structurally cannot without separately
+    verifying LLVM itself, prove that `opt`'s actual optimization
+    passes implement that semantics bug-free on every input at every
+    `-O` level. The empirical backstop for this specific residual risk
+    is the differential-testing discipline the survey's own findings
+    already recommend throughout: a black-box fixture doing the exact
+    `p as uintptr` / arithmetic / `as *T` / dereference round-trip,
+    diffed across `-O0`..`-O3`, re-run on every LLVM toolchain upgrade
+    — not a one-time check, since the risk is tied to `opt`'s current
+    heuristics, which can change across LLVM versions.
+- **NaN: fixed a real, confirmed comparison bug, plus a decided
+  domain-obligation strategy for making NaN provably unreachable where
+  it matters — 2026-09-05.** Motivated by `field_notes_for_edsger.html`'s
+  priority-board item 05.
+  - **Fixed, not just decided**: `Codegen.ptl`'s `cg_float_cmp_pred`
+    used the ORDERED `fcmp one` predicate for `!=`, same as every other
+    comparison. This is backwards specifically for `!=` — IEEE-754 (and
+    §2.4's own already-written rule, "NaN compares unequal to
+    everything, including itself") requires `NaN != NaN` to read
+    `true`, but `one` (ordered-and-not-equal) is false whenever either
+    operand is NaN, the opposite result. Fixed to the UNORDERED `une`
+    for `!=` only — every other comparison (`==`, `<`, `>`, `<=`, `>=`)
+    correctly stays ordered, since IEEE-754 defines all of *those* as
+    false whenever NaN is involved. `kitchen_sink_v1_1.ptl`'s own
+    `demoNaN` previously asserted the **wrong** behavior as a
+    documented "quirk" — corrected to assert the right one
+    (`nanv != nanv` is now `true`, `nanv == nanv` stays `false`).
+    **Verified end-to-end, 2026-09-05**: full `codegen_cases` regression
+    (unaffected), the corrected `kitchen_sink_v1_1.ptl` black-box test
+    (18/18, `demoNaN` included), and all four white-box tests (6/6,
+    6/6, 16/16, 14/14, unchanged) — all green against a real two-stage
+    self-hosted rebuild.
+  - **Separately, a verification-strategy decision for NaN
+    *reachability* itself, unlike the fix above** — IEEE-754 arithmetic
+    is already total (every operation yields *some* defined bit
+    pattern, NaN included), so unlike the `INT_MIN`/-1-division item
+    above, there's no crash/UB risk here needing a runtime guard. The
+    concern is purely about **verification provability**: IEEE-754
+    makes every ordered comparison against NaN false, so *any*
+    non-trivial `ensures` clause constraining a float result's
+    magnitude or ordering (`ensures result >= 0.0`, `ensures result <
+    bound`) is implicitly also claiming "and it isn't NaN," whether or
+    not that's written down — a NaN result makes such a postcondition
+    false/unprovable, not silently accepted.
+    **Correction to an earlier draft of this discussion**: that draft
+    illustrated the concern with §2.4's own example, `ensures result ==
+    result` — the user correctly rejected this as a bad example: a
+    postcondition that only restates reflexivity says nothing about
+    what the function actually computes, and if that were the real
+    concern, it would make full functional verification pointless.
+    (Also worth noting, though not the user's main point: Why3 itself
+    already keeps IEEE `.=` comparison and the underlying logical model
+    equality as two distinct notions, so this was never actually a
+    soundness gap in the *prover* — the real, practical issue is
+    provability of ordinary, meaningful postconditions, as above, not
+    the tautological example.) **Flagged for the batch update**: §2.4's
+    own example is worth replacing with a real one along these lines
+    when the reference is next revised.
+  - **Confirmed sources of reachable NaN, today**: (1) `0.0 / 0.0`; (2)
+    indeterminate forms built from an intermediate `±inf` (`inf - inf`,
+    `inf + (-inf)`, `0.0 * inf`); (3) `**`/`_/` with a negative base and
+    a non-integer exponent (the fractional-power path lowers through
+    `ln`, undefined for a negative argument — `2 _/ (-4.0)` is the
+    concrete case already exercised as `demoNaN`'s cousin in the
+    kitchen-sink suite); (4) raw memory reinterpreted as a float through
+    `*T`↔`*U` pointer casts (§2.5) — any bit pattern, NaN's included,
+    since nothing about pointer reinterpretation is float-aware; (5)
+    propagation — once any of 1–4 produces a NaN, it contaminates
+    essentially every arithmetic expression that touches it afterward.
+  - **Decided split, matching the pattern already set by the overflow
+    and division items above**: for (1)–(3) — genuine arithmetic domain
+    violations — `v1.3.3` generates an implicit "operands are in the
+    valid domain" proof obligation per NaN-capable operation (divisor
+    `!= 0.0`; base `>= 0.0` unless the exponent is proven to be a whole
+    number). **Discharged** → the compiler/prover can then also
+    discharge downstream postconditions that depend on the result not
+    being NaN, which is the actual payoff (see the corrected example
+    above) — not a runtime-cost concern, since there is nothing to
+    guard against at runtime either way. **Undischarged** → the
+    operation is still perfectly legal and still runs — it may
+    legitimately produce NaN, which then propagates per IEEE-754,
+    exactly as it does today; no trap, no substituted value, no runtime
+    cost, because nothing here was ever unsafe to execute, only
+    unproven. For (4) — raw memory reinterpretation — **explicitly not
+    something the type system can close** without banning pointer
+    reinterpretation broadly, which isn't realistic for a systems
+    language; documented as an accepted, inherent gap, the same
+    category as "any bit pattern is constructible via unsafe memory
+    tricks."
+- **Struct-copy semantics at every access path — resolved by existing
+  grammar, not a new decision; a test fixture is the real remaining
+  action item — 2026-09-05.** Motivated by `field_notes_for_edsger.
+  html`'s priority-board item 06 (C#'s "mutate through a property
+  getter, the write vanishes" / Go's "value-receiver mutates a copy" —
+  an access path that *looks* like a real lvalue but is secretly a
+  temporary).
+  - **This bug class is already structurally excluded**, confirmed by
+    reading §3.10's own grammar: `lvalue ::= "*" lvalue | identifier
+    ( "[" expr "]" | "." identifier )*` — an `lvalue` can only ever
+    start from a bare `identifier`, never from a function call. `f().
+    field := 5;` is a **parse error**, not a silently-accepted mutation
+    of a throwaway copy — there is no AST shape for it to produce. This
+    is the same deliberate narrowing that already makes a `ref`
+    argument or an `as`-cast's left operand require a real lvalue
+    (§3.9/§3.7a) — a single, consistently-applied grammar restriction,
+    not a special case invented for this survey item.
+  - **Directly confirmed by this project's own prior work**: the
+    `gen_addr` `CALL_EXPR` fix from the self-hosting effort (this
+    plan's own "Achieved: `build/codegen` self-hosts" section) is only
+    ever reachable through the general, *read-only* `postfix` grammar
+    (e.g. `expr_pos_tok(x).offset` as a value read out of a call
+    result) — never through `lvalue`, since the parser never builds an
+    `ASSIGN_STMT` whose target is a `CALL_EXPR` to begin with. The
+    temporary stack slot that fix allocates can therefore never be
+    mistaken for real, writable storage by anything downstream.
+  - **What's genuinely left is a codegen-correctness question, not a
+    design gap**: whether every value copy — struct/array literals,
+    by-value parameters, nested struct-in-array/array-in-struct copies
+    — is actually generated as a full, independent copy at every
+    nesting level, matching §3.9/§4.2's already-unambiguous "always a
+    full copy" rule (see the deep-copy-default clarification below).
+    Added `Edsger_v1/tests/blackbox_cases/struct_copy_semantics.ptl`
+    to close this out empirically rather than leave it as an assumption
+    — see that file for the specific cases exercised. **Verified,
+    2026-09-05**: 8/8 checks pass (by-value struct, by-value
+    struct-with-array-field, struct-field-read-copies-independently,
+    whole-array-of-struct copy, `ref` variants of each contrasted
+    against their by-value counterpart) — every value copy tested is
+    genuinely independent, and `ref` genuinely aliases, at every level.
+  - **A real, separate discrepancy surfaced while writing that test,
+    worth its own follow-up, unrelated to struct-copy correctness
+    itself**: §3.9 states a `ref` argument must write `ref` explicitly
+    at the call site too (`f(ref arg)`, "mandatory, not optional or
+    inferred") — but the **current parser rejects that** (`f(ref x)` is
+    a parse error) and only accepts a bare `f(x)`, confirmed both by a
+    minimal isolated test and by `kitchen_sink_v1_1.ptl`'s own already-
+    working `refBump(counter);` (no `ref` at the call site, and this
+    file has been green throughout this whole project). **Resolved
+    2026-10-28: the reference is right and the parser is behind** (the
+    user's call, applying the standing rule that the design, not the
+    lagging implementation, is the primary reference). `f(ref x)` is
+    the one correct call-site form, and a call that passes an lvalue to
+    a `ref` parameter without writing `ref` is to become an error.
+    When the parser catches up, `kitchen_sink_v1_1.ptl`'s
+    `refBump(counter);` and every `ref` call in
+    `struct_copy_semantics.ptl` must be rewritten to the `ref` form at
+    the same time — until then they deliberately keep the form the
+    current parser accepts, so the suite stays green.
+  - **While documenting this, also decided and written into the queued
+    §5.3a replacement above**: the by-value default is unqualified deep
+    copy at every nesting level, full stop — any other sharing
+    behavior must be built explicitly (a pointer today, `own *T` once
+    `v1.3.5` exists), never reached by accident. Also clarified there,
+    prompted by the user's own question: `ref` is not a copy-avoidance
+    exception to this rule but a structurally distinct, deliberately
+    more restrictive alias mechanism than a plain `*T` parameter
+    (non-reseatable, never `null`, no arithmetic) — see that entry for
+    the full `f(ref x)` vs. `f(&x)` contrast.
+- **Operator overloading narrowed to comparisons only — implemented
+  and verified, 2026-09-05.** Motivated by `field_notes_for_edsger.
+  html`'s priority-board item 07 (`==` declarable without a matching
+  `!=`, or in only one operand order — C#'s `GetHashCode`-mismatch and
+  C++'s member/free-function asymmetry are the same root cause).
+  **Decided**: §5.4's overloadable operator set shrinks from eleven
+  symbols (`== != < > <= >= + - * / %`) to exactly the six comparisons
+  (`== != < > <= >=`). Arithmetic on a custom type is no longer
+  spelled with an operator at all — an ordinary, explicitly-named
+  function (`money_add(a, b)`, not `a + b`) does the job instead. Less
+  flexible, deliberately: the user's own reasoning is that this keeps
+  both the reference and the compiler's resolution/codegen path scoped
+  to the one case (struct/array comparison, §3.4) that motivated
+  overloading in the first place, rather than a general ad-hoc
+  operator-definition facility.
+  - **Implemented**: `Parser.ptl`'s `is_overloadable_operator`
+    (previously lines 1803–1811) shrunk to the single six-way check.
+    **A real, pre-existing bug surfaced while touching this
+    function, unrelated to today's narrowing**: it was already MORE
+    permissive than even the old, eleven-symbol documented set —
+    it also silently accepted bitwise/shift (`& | ^ << >>`) and logical
+    (`&& ||`) tokens, none of which §5.4 ever documented as
+    overloadable. Dropped along with the arithmetic symbols, not a
+    separate fix, since nothing in the tree ever declared one (see
+    below).
+  - **Verified, 2026-09-05**: confirmed via `grep` across the whole
+    tree that no existing file (`src/`, `tests/`, `vendor/`) ever
+    declared an arithmetic/bitwise/logical operator overload — the only
+    real overload anywhere is `kitchen_sink_v1_1.ptl`'s own `operator
+    ==(Point, Point)`, unaffected. Full `codegen_cases` regression,
+    `kitchen_sink_v1_1.ptl` (18/18), and `struct_copy_semantics.ptl`
+    (8/8) all still green against a rebuild. New negative probe added,
+    `Edsger_v1/tests/blackbox_cases/err_arith_operator_overload.ptl`
+    (`operator +(Money, Money)`) — confirmed rejected with a parse
+    error, closing the loop empirically.
+  - **Decided but NOT yet implemented — a real, thoroughly-specified
+    design for the six comparison operators' own internal derivation
+    rules, queued for a future session**: the goal is that a program
+    never has to (and, for a pair within the same rule, never may)
+    hand-write both members of a logically-linked pair, removing the
+    inconsistency risk at the source rather than hoping the programmer
+    keeps two independent definitions in sync. **No cross-derivation
+    between the equality group and the ordering group** — deliberately,
+    matching Haskell's own `Eq`/`Ord` separation (`Ord` requires `Eq`
+    as a superclass but never derives `==` from `compare`) — a type
+    with only `<` defined still has no usable `==`/`!=` unless one is
+    given or the built-in rule already applies, exactly as today.
+    1. **Equality group `{==, !=}`, valid for *any* `(A, B)` pair,
+       heterogeneous included**: at most one of the two may be declared
+       for a given `(A, B)`; declaring both is a new compile error
+       ("`==`/`!=` cannot both be overloaded for the same operand
+       types — define one, the other is derived automatically"). The
+       missing one is synthesized as the plain negation of the other,
+       `a != b := !(a == b)` (or the reverse) — **always safe regardless
+       of whether `A` equals `B`**, since negation never reorders the
+       operands, only wraps the result. (This safety-regardless-of-
+       symmetry point is the user's own correction to an earlier draft
+       of this design, which had lumped equality in with the ordering
+       group's swap-based restrictions below without needing to.)
+    2. **Ordering, reorganized into two independent negation pairs
+       instead of one swap-based pair — the user's own key insight**:
+       `{<, >=}` and `{>, <=}`. Within either pair, the same negation
+       rule as equality applies, for *any* `(A, B)`: `a >= b := !(a <
+       b)`, `a <= b := !(a > b)` — same operand order, always safe.
+       **The cross-pair link (`<` and `>` are also related by swapping
+       operands, `a > b ≡ b < a`) is the one place symmetry actually
+       matters**: swapping `(A, B)` only stays the same declaration
+       triple when `A == B`. So: for a **symmetric** `(A, A)` pair,
+       declaring any *one* of the four ordering operators is enough to
+       derive all four (within-pair negation, plus the swap connecting
+       the two pairs); for a **heterogeneous** `(A, B)`, `A ≠ B`, only
+       within-pair negation is available — declaring `<(A, B)` gets you
+       `<` and `>=` in that one direction for free, but `>(A, B)`/
+       `<=(A, B)` (the *other* direction) needs its own explicit
+       declaration (which then, in turn, auto-completes its own pair).
+       No other overloadable operator has this asymmetry: confirmed
+       there is no seventh comparison hiding a similar issue (the six
+       comparisons are exactly 1 negation-safe-always pair + 2
+       negation-safe-always-but-cross-pair-swap-symmetric-only pairs;
+       arithmetic operators are no longer overloadable at all per the
+       decision above, so the question doesn't even arise for them —
+       though a `+`/`-`/`negate` minimal-complete-definition in
+       Haskell's own `Num`-class style was raised as a *possible*,
+       explicitly out-of-scope future idea if overloading is ever
+       reopened, not something to pursue now).
+    - **Implementation sketch for whenever this is picked up**: two new
+      Sema-time additions, no Codegen changes needed. (a) At
+      `operator`-declaration time, when registering `==`/`!=`/`<`/`>`/
+      `<=`/`>=` for a given `(A, B)`, check whether its negation partner
+      (always) or swap partner (only when `A == B`) is already
+      registered for the applicable triple, and reject the declaration
+      if so. (b) At expression-resolution time, when a comparison has no
+      direct overload for its `(A, B)` but a derivable partner does,
+      synthesize the equivalent rewritten expression instead of
+      failing — the same "resolved as a rewrite into an existing node
+      shape, before Codegen ever sees it" idiom §3.2 already documents
+      for `_/` desugaring to `**`, applied here to `!`/operand-swap
+      instead. `Sema.ptl`'s `OperatorOverload` struct (`op_type`,
+      `left_type`/`left_file`, `right_type`/`right_file`, `decl`,
+      `file_idx`) currently has no pairing/derivation concept at all —
+      this would need new fields or a small side-table, from scratch.
+- **Missing operator, flagged 2026-09-05: no logical XOR (`^^`) exists
+  anywhere in the reference, alongside `&&`/`||`.** Queued as a new
+  §1.6/§3.1/§3.5/§3.6 addition (not yet implemented in the lexer/
+  parser/Sema/Codegen — this is a documentation-stage decision only):
+  - **New token `^^`** (§1.6's operator list), lexed the same maximal-
+    munch way `&&`/`||`/`<<`/`>>` already are.
+  - **New precedence level, `logic_xor`, between `logic_or` (`\|\|`)
+    and `logic_and` (`&&`)** — deliberately mirroring `bit_or > bit_xor
+    > bit_and`'s already-existing ordering (§3.1) at the logical level
+    instead of inventing an unrelated placement. Left-associative,
+    matching `&&`/`||`'s own associativity (XOR is associative and
+    commutative, so this is a free, uncontroversial choice, not a real
+    design decision).
+  - **§3.5 gains a third logical operator**: `bool` operands only,
+    both sides, result `bool` — same shape as `&&`/`||`.
+  - **§3.6 needs an explicit carve-out, not just a silent addition**:
+    unlike `&&`/`||`, `^^` is **never** short-circuit — XOR's result
+    genuinely depends on both operands in every case (there is no
+    value of either side that makes evaluating the other unnecessary,
+    unlike `&&`'s false-short-circuit or `||`'s true-short-circuit).
+    This needs to be stated explicitly, not left to be inferred from
+    silence, since it's the one binary logical connective in the
+    language that structurally cannot skip an operand.
+  - **Not defined as sugar for `!=`, even though the two are value-
+    identical for `bool` operands** (`a ^^ b` and `a != b` compute the
+    same result) — implementation note for later: compiles directly to
+    LLVM's own `xor i1` instruction, the natural single-instruction
+    realization of boolean XOR, rather than routing through the
+    comparison-operator codegen path for no benefit.
+- **Cross-file/cross-module symbol mismatch — a two-layer, content-
+  hash-based defense, fully specified 2026-10-19, nothing implemented
+  yet (this is a `v1.4.1`/`v1.4.2`-era mechanism).** Motivated by
+  `field_notes_for_edsger.html`'s priority-board item 08: C/C++
+  linkers match symbols by name only, never by signature — a caller's
+  header-declared prototype and a callee's real, independently-
+  compiled definition can silently disagree, and the linker has no way
+  to notice (the mechanical root of real ODR miscompilations: Firefox
+  with GCC8+LTO, MySQL blocked from LTO builds until patched).
+  - **Why this doesn't affect Postulate *today***: there is no
+    separate-compilation step to drift apart in the first place.
+    Edsger's whole-program compile opens and parses every `use`d file
+    itself, in one process, and Sema always resolves a call against
+    the callee's real, freshly-parsed declaration — there is no
+    separate "prototype" artifact that could go stale relative to a
+    real definition it's supposed to describe.
+  - **Why the risk resurfaces, concretely, in two places this plan
+    already commits to**: (1) `v1.4.1`/`v1.4.2`'s own `.pto` interface
+    cache (the whole point of which is to let the compiler *skip*
+    re-parsing/re-verifying an unchanged dependency, trusting a cached
+    interface description instead — if that cache goes stale, this is
+    exactly C's "header disagrees with the real definition" gap, one
+    layer down); (2) a `verified` third-party package shipped as
+    `.pto`-only, no `.ptl` source at all (§6.2c, already in this plan)
+    — structurally identical to a C library shipped as only a `.h` and
+    a prebuilt `.a`/`.so`, where the compiler can *never* check the
+    claimed interface against a real definition, because there isn't
+    one available to check against.
+  - **Layer 1 — a canonical content hash per exported symbol, the
+    primary, compile-time check.** SHA-256 over a canonical, purely
+    language-level text form (never source formatting, comments, or
+    implementation details — only the public-interface-relevant parts,
+    matching how `.pto` is scoped to begin with):
+    - Function/operator: `fqn "(" type_ref ("," type_ref)* ")" "->"
+      type_ref` — **parameter names excluded** (they're not part of
+      the call-site ABI contract, only order/count/types and the
+      return type are); an operator overload is keyed by `fqn
+      "::operator" op_symbol "(" type_ref "," type_ref ")" "->"
+      type_ref` instead of a plain name, otherwise identical in shape.
+    - Struct: `fqn "{" field_name ":" type_ref ("," ...)* "}"` — fields
+      listed in **post-reorder** order, not declaration order: the
+      struct-field-layout algorithm (this plan's own "Decided
+      checkpoint: struct-field layout," 2026-08-29 — descending
+      alignment, ties by descending size, then declaration order, a
+      fully deterministic, already-specified part of the language's
+      own layout rules, not an Edsger-specific heuristic) runs *first*,
+      and the hash is computed over its output. This was the user's
+      own fix to an earlier draft that additionally wanted to fold in
+      a compiler-version/build-identity component for safety — **not
+      needed**, and deliberately left out, *because* the layout
+      algorithm is already a pinned specification: any compiler that
+      correctly implements the same specified algorithm computes the
+      identical post-reorder sequence, and therefore the identical
+      hash, for the identical struct — a true cross-compiler,
+      cross-version invariant. This matters concretely, not just in
+      principle: `project_postulate_roadmap.md`'s own Fothi (v2) is
+      expected to consume Edsger-built `.pto` modules someday, and a
+      version/build-id component in the hash would have silently
+      broken exactly that.
+    - A struct-typed component of a signature is **not** spliced in by
+      bare name — it's `fqn "#" struct_hash`, that struct's *own*
+      content hash, recursively computed the same way. This makes the
+      whole scheme Merkle-tree-shaped: changing a struct's own fields
+      transitively invalidates every signature hash that references
+      it, with nothing else needing to be touched or re-derived by
+      hand.
+    - **Two more things this scheme depends on being themselves pinned,
+      specified parts of the `.pto`/ABI format, not implementation
+      details** — for the identical cross-compiler reason as the
+      layout algorithm above: the hash algorithm itself (SHA-256,
+      fixed, never "whichever hash this compiler build happens to
+      use") and the canonical `type_ref` spelling grammar. Either one
+      drifting between compilers would quietly reopen the exact gap
+      this mechanism exists to close.
+    - **Use**: when the real `.ptl` source (or a prior trusted build)
+      is available, the compiler recomputes this hash from it and
+      compares against the `.pto`'s stored value — a mismatch means
+      the cache is stale, and the dependency gets re-verified rather
+      than trusted. For a `.pto`-only vendor package, there's nothing
+      to recompute *from*, so this layer alone can't independently
+      vouch for the vendor's honesty — closing that specific gap is
+      what the already-parked "future vendor code-signing idea"
+      (`[[project-postulate-roadmap]]`, raised 2026-09-05) would be
+      for, not this mechanism.
+  - **Layer 2 — symbol mangling, the user's own proposed addition: a
+    structural, link-time backstop for when layer 1 wasn't run at
+    all** (raw object-level linking with no `.pto` metadata consulted,
+    or metadata that was bypassed/corrupted). Every Postulate-*defined*
+    function or operator (never an `extern function`, which must keep
+    its literal declared name to bind the real external symbol it
+    names — this applies only to symbols Postulate itself compiles and
+    exports) gets its real, emitted link-time symbol name built as
+    `base_name "$" hash16`, `hash16` being the **first 16 hex
+    characters (64 bits) of the layer-1 hash above**. Two independently
+    -compiled units that disagree about a symbol's signature then
+    simply never produce the same mangled name — the **linker itself**,
+    through nothing more than its own ordinary name-based matching,
+    enforces signature agreement as a side effect, so a mismatch is a
+    loud "undefined symbol" link failure instead of silently-wrong
+    codegen. Needs no separate metadata field or compiler-version
+    check, per the user's own "nem szükséges más metaadat" call —
+    the hash itself, already cross-compiler-safe per layer 1, is the
+    only input.
+    - **Truncation-collision question, raised and answered 2026-10-19**:
+      64 bits is a deliberately comfortable, not merely adequate,
+      margin. The birthday-bound collision risk only matters between
+      *distinct, real* signature variants that ever shared the same
+      base name (never between unrelated base names, which can't
+      collide regardless of hash) — realistically dozens to low
+      hundreds over a symbol's whole version history, never remotely
+      close to the ranges below:
+
+      | Truncation | Keyspace | ~50%-collision population |
+      |---|---|---|
+      | 8 hex (32 bit) | ~4.3×10⁹ | ~65,500 |
+      | 12 hex (48 bit) | ~2.8×10¹⁴ | ~16.8 million |
+      | **16 hex (64 bit), chosen** | ~1.8×10¹⁹ | ~4.3 billion |
+
+      Chosen over 12 for extra headroom at negligible cost (a few
+      extra symbol-name characters). Also worth stating plainly: even
+      a hypothetical truncated collision would only ever matter in the
+      narrow case layer 1 didn't already catch the mismatch — the
+      *primary* check (layer 1's full, untruncated SHA-256 comparison,
+      whenever it runs at all) carries the standard ~2²⁵⁶-scale
+      collision margin a full cryptographic hash gives, which isn't a
+      practical concern at any population size. The truncated link-time
+      hash is a backstop for a backstop's blind spot, not the only
+      line of defense.
+  - **Layer 2 extension — type-identity marker symbols, decided
+    2026-10-28** (surfaced while working out how native `enum` fits
+    the `.pto`/shadow-cache design, see the enum entry below, but not
+    enum-specific). **The blind spot it closes**: layer 2's mangled
+    names only cover type dependencies that appear in a *signature*.
+    Dependencies that get *inlined into a body* are invisible to it —
+    an enum variant's value, a struct field's offset, a `sizeof`
+    result. A function like `is_primary(x: uint8) : bool { return x ==
+    (Color::Red as uint8); }` keeps the same mangled name when
+    `Color::Red`'s value changes, so a stale object file built against
+    the old value links cleanly and compares against the wrong
+    constant. Layer 1 (the shadow cache's own `.hash`, which tracks
+    dependency interface hashes) already catches this whenever it
+    runs; the gap is the case layer 2 exists for — layer 1 not run at
+    all, most concretely `v1.4.1`'s dynamic linking, where a newer
+    shared library with changed type definitions is swapped in
+    without recompiling the program that uses it. For structs the same
+    gap exists (a field offset inlined behind a pointer cast); enums
+    make it the *typical* case rather than an edge case, since using
+    variant constants inside bodies is how enums are used at all.
+    - **Mechanism**: every user-defined struct and enum (everything
+      with a canonical content hash) gets exactly one marker symbol,
+      defined in the object file of the unit that declares the type —
+      `__pt_type$<name>$<hash16>`, the same `$hash16` scheme as
+      layer 2's function names (the first 16 hex characters of the
+      type's own layer-1 hash), behind a reserved `__pt_type$`
+      prefix so tools and error messages can tell a type marker from a
+      function symbol at a glance. Every unit then references the
+      marker of every external user-defined type it uses *anywhere*
+      after Sema — signature, body, cast, `sizeof`, struct literal.
+      That is exactly the dependency set the shadow cache's own
+      `.hash` already tracks, so layer 1 and layer 2 now check the
+      same set, one at compile time, one at link/load time. A stale
+      object references a marker whose hash no longer exists, and
+      linking (static) or loading (dynamic) fails loudly instead of
+      running silently wrong code.
+    - **Transitivity needs nothing extra**: a struct `A` with a field
+      of enum type `B` already folds `B`'s hash into its own (the
+      Merkle rule above), so a unit using only `A` needs only `A`'s
+      marker; `B`'s marker is referenced separately only if the unit
+      uses `B` directly, which the "every type used anywhere" rule
+      already covers. A unit that declares types but no functions
+      still emits an object file, solely to carry its markers.
+    - **No function's mangled name changes**, so §6.2c's "a body-only
+      edit never invalidates callers" property survives intact. Two
+      alternatives were considered and rejected: exporting enum
+      variants as real constant symbols that dependents load at run
+      time (a memory load on every use — a hidden execution-path
+      cost); and folding a function's body dependencies into its own
+      mangled hash (callers would be invalidated by a change that
+      doesn't affect them at all, breaking §6.2c's modularity). No new
+      metadata file either, consistent with layer 2's original "nem
+      szükséges más metaadat" decision — it is the same hash, used
+      for a second set of symbols.
+    - **Mandatory requirement, the user's explicit condition: zero
+      cost in static and freestanding builds.** In a statically linked
+      or freestanding image (the default `-static` executable today;
+      a kernel image under Fothi's `x86_64-unknown-none-elf`,
+      `-ffreestanding -nostdlib` target) the marker check must be a
+      **purely build-time check that leaves zero bytes and zero
+      relocations in the loaded image**. This matters concretely for
+      kernels: a self-relocating kernel (KASLR, as Linux does) fixes up
+      every absolute address in its image at each boot, so marker
+      references left behind as pointer slots would add boot-time
+      relocation work on every single boot — exactly the cost the
+      condition rules out. A kernel image is never loaded by `ld.so`
+      (the dynamic loader is itself a userspace program running on a
+      kernel), so nothing would need those slots anyway. **How** to
+      realize this with the real toolchain (a non-allocated section,
+      a section discarded by the linker script after symbol
+      resolution, or the `edsger` driver checking markers itself
+      before invoking `ld`) is an implementation decision for
+      `v1.4.1`, to be tested, not assumed — in particular it's
+      unconfirmed whether GNU `ld` reports an unresolved reference
+      that comes only from a non-allocated section. **Required
+      regression check once implemented**: inspect a statically
+      linked multi-module image (`readelf` on its loaded segments and
+      relocation tables) and confirm no marker-related bytes or
+      relocations survive into what actually gets loaded.
+    - **Dynamic linking: a fixed, load-time cost, accepted.** For the
+      dynamic loader to check a marker at program start, the reference
+      has to be a real load-time relocation in loaded memory: **one
+      pointer-sized slot plus one load-time relocation per (dynamically
+      linked module, distinct external user-defined type it uses)**,
+      paid once when the module is loaded, **never per use** — no
+      extra instruction on any execution path. (Example: a module
+      using 30 external types pays 240 bytes and 30 relocations at
+      load.) Where dynamic linking genuinely occurs in an OS built with
+      Postulate: userspace programs and shared libraries (the normal
+      case); and loadable kernel modules, *if* a kernel has them —
+      Shagma is planned as a microkernel, where drivers and services
+      typically run as separate userspace servers, so this mostly
+      reduces to the userspace case; if a module loader ever exists,
+      the cost is paid per module load, not per boot. **Direct
+      real-world precedent**: Linux's `CONFIG_MODVERSIONS` does the
+      same thing for kernel modules — a CRC over each exported symbol's
+      fully expanded type (`genksyms`), recorded in each module and
+      compared by the module loader against the kernel's own, refusing
+      a mismatched module ("disagrees about version of symbol"). The
+      marker is essentially a language-level, Merkle-hash-based version
+      of that, working for every dynamically linked unit, not only
+      kernel modules.
+    - **Diagnostics**: a raw `undefined symbol:
+      __pt_type$Color$3f9a1c7b2e8d0041` at least names the type. For
+      static links the `edsger` CLI should catch the linker's failure
+      and restate it ("module X was compiled against a different
+      version of `\Graphix::Color`; recompile X"). At dynamic load
+      time `ld.so`'s own message is all there is, which the prefix and
+      the type name keep interpretable.
+    - **Open, deferred to when monomorphization meets `.pto`**:
+      markers for generic structs (`v1.2.2`, e.g. `Vector<int32>`) —
+      most likely the generic definition's marker plus the markers of
+      its type arguments, not decided.
+  - **Transparency requirement for every cost of dynamic linking, in
+    every document that describes it** (the user's explicit
+    instruction, 2026-10-28). Dynamic linking is the one place where
+    Postulate's "no hidden runtime cost" promise needs an explicit,
+    itemized cost statement, because it is the one build mode that
+    adds costs the static default doesn't have. Those costs are
+    acceptable *only because* the mode is an explicit opt-in (`v1.4.1`
+    is deliberately "a second, explicit mode," never the default) *and*
+    they are documented where a programmer choosing it will read them —
+    a cost that exists but is buried, implied, or left to the
+    programmer to discover by measurement counts as hidden, for the
+    purposes of this rule. Concretely, the reference section that
+    introduces library units / dynamic linking (written alongside
+    `v1.4.1`), and any user-facing doc describing that mode, must
+    state, as a list, not prose to be inferred from:
+    - **The marker cost above**, in its exact form (one pointer-sized
+      slot plus one load-time relocation per module and distinct
+      external user-defined type, paid at load, never per use), and
+      that static/freestanding builds pay none of it.
+    - **The general costs of dynamic linking itself**, which are not
+      Postulate-specific but are still costs the static default
+      doesn't have, and some of them *are* on the execution path:
+      calls into a shared library go through an extra indirection
+      (PLT/GOT) instead of a direct call; access to a shared library's
+      global data goes through the GOT; position-independent code
+      constrains some codegen; symbol resolution and relocation
+      processing happen at load time (and, with lazy binding, at a
+      function's first call).
+    - **What each cost buys**, so the trade-off is visible, not just
+      the price — for the marker, that a library swap can't silently
+      run code built against a different type definition.
+    - **Which costs a static build avoids entirely**, so the choice
+      between the two modes is an informed one rather than a default
+      someone happens to inherit.
+    This is the same discipline already applied to the signed-division
+    guard earlier in this section (where an undischarged proof
+    obligation costs a real runtime branch, and the reference must say
+    so plainly instead of implying every unproven operator is as free
+    as unproven addition) — applied here to a whole build mode instead
+    of a single operator.
+- **Uninitialized reads and LLVM's `undef`/`poison` semantics — a
+  mandatory static check closes the named-variable case for free;
+  struct padding stays a documented, deferred risk — decided
+  2026-10-19.** Motivated by `field_notes_for_edsger.html`'s priority-
+  board item 09. Two genuinely separate risks, with different fixes:
+  1. **A read of a local/field with no preceding assignment on some
+     reaching control-flow path, today, compiles clean** — confirmed by
+     checking `Codegen.ptl`: an initializer-less `mut x : T;` emits a
+     plain `alloca` and nothing else, no zero-fill, by the same
+     "no hidden runtime cost" reasoning every other zero-cost-by-
+     default choice in this plan already follows. A read before any
+     store is therefore genuinely `undef`/`poison`-backed at the LLVM
+     level, not merely "some fixed garbage byte pattern" the way real
+     hardware (or a naive mental model of "uninitialized") would
+     suggest — LLVM licenses the optimizer to let a single such value
+     resolve *differently at each use*, a real, documented source of
+     miscompilation in LLVM's own history (the `phi(X, undef) -> X`
+     transform bug). **Decided**: a new, **mandatory, always-on**
+     Sema dataflow check — definite assignment, the same shape Java/
+     C# already have — rejects, as a hard compile error, any read of a
+     local or field for which some path through the function reaches
+     that read with no assignment yet. Zero runtime cost (a pure,
+     always-decidable static analysis, not a verification obligation —
+     deliberately **not** routed through `v1.3.3`'s Why3 pipeline,
+     since this needs no SMT reasoning at all, just ordinary reaching-
+     definitions analysis), and it closes the `undef`-read risk for
+     every *named* variable/field completely, by construction, matching
+     this plan's own recurring "catch it statically, don't let the
+     program pay for it at runtime" pattern (e.g. unsigned unary `-`,
+     `ufloat` unary `-`, both already compile errors for the identical
+     reason). Not yet implemented; queued for the batch update
+     alongside everything else in this section.
+  2. **Struct padding bytes are a newly-introduced, separate risk this
+     plan's own earlier layout decision created** — v0's packed layout
+     had zero padding, nothing to leak; this plan's "Decided checkpoint:
+     struct-field layout" (2026-08-29) moved v1 to natural/ABI-aligned
+     layout, which reintroduces padding bytes that field-by-field
+     initialization never touches. Definite assignment (above) can't
+     help here — padding isn't a named field a dataflow analysis tracks
+     at all. **The classic memcmp-shaped variant of this bug (CVE-2010-
+     4083/Samba's own class — comparing two structs byte-for-byte,
+     padding included) already can't happen in Postulate** — struct
+     `==` is never compiler-synthesized as a raw byte comparison; it's
+     always a hand-written, field-by-field `operator` overload (§5.4),
+     or, if §6's own queued equality/ordering derivation rules are ever
+     implemented, still specified field-by-field, never byte-for-byte —
+     worth keeping as an explicit constraint on that future design, not
+     just an accident of today's implementation. **The risk that
+     genuinely remains**: a program that writes a struct's raw bytes
+     directly (a socket, a file, any raw syscall boundary) leaks
+     whatever stale/uninitialized content sits in its padding —
+     squarely Postulate's own target domain (systems/kernel code is
+     exactly where this is a real, not theoretical, concern; it's the
+     literal Samba bug's own shape). **Decided scope for now**:
+     documentation only — note the risk explicitly wherever raw struct
+     serialization is discussed, same as C has always needed. **A
+     zero-fill-every-`alloca` opt-in diagnostic build** (matching the
+     existing `v1.3.2`/`v1.3.4` opt-in-build precedent) **was considered
+     and deliberately deferred, not rejected** — revisit it when Fothi
+     (v2) is actually being built, per `[[project-postulate-roadmap]]`'s
+     own Hoare→Edsger→Fothi→Noam sequence, rather than adding a new
+     compiler flag to Edsger v1 for a risk that's being handled by
+     documentation alone for now.
+- **No memory model for raw `sys_clone`/`sys_futex` primitives — a
+  two-layer fix, lower layer designed now, upper layer explicitly
+  deferred to `std`'s own design/implementation time — decided
+  2026-10-19.** Motivated by `field_notes_for_edsger.html`'s priority-
+  board item 10: a data race is UB under the C/C++ (and now, inherited,
+  LLVM/`opt`) memory model, so the optimizer is licensed to assume
+  single-threaded execution and hoist a busy-wait spin-loop on
+  ordinary shared memory into an unconditional infinite loop with the
+  re-check removed entirely — `while (ready == 0) {}` can become
+  `while (true) {}`. Separately, and independent of what the optimizer
+  does, there's a real protocol-level race in any raw futex-based
+  wait/wake sequence (the classic "wakeup arrives between the
+  condition check and the `sys_futex`-wait call" lost-wakeup bug) —
+  confirmed as a real, repeated production bug, not theoretical, in
+  Go's own hand-rolled runtime scheduler (filed issues #55120, #24608,
+  #22398, #62451), built directly on the same raw futex primitive
+  Postulate exposes.
+  - **The two layers don't get designed at the same time, deliberately.**
+    The **lower layer** — explicit atomic operations with a real memory-
+    ordering contract — is a genuine *language* feature (new builtins,
+    new contextual keywords) and gets designed now, below. The **upper
+    layer** — `std::mutex`/`condvar`, built on the lower layer plus
+    `sys_futex`, and responsible for actually solving the lost-wakeup
+    protocol race once, correctly, so no ordinary user of a mutex ever
+    has to re-solve it — needs **no new language elements at all**, so
+    it stays deferred to whenever `std` itself is designed and built
+    (already deferred beyond this plan, §5) rather than being decided
+    prematurely here.
+  - **Survey of how an existing, mature memory model handles exactly
+    this** (the user's own prompt, comparing against Java's JSR-133/
+    Java Memory Model, in production since Java 5): Java's `volatile`
+    gives real cross-thread acquire/release visibility (not C's much
+    weaker "don't optimize the read away" version); the formal backbone
+    is a **happens-before** partial order (program order + a volatile
+    write happening-before the read that observes it + monitor unlock
+    happening-before the next lock + transitivity) — a soundly
+    formalized abstraction (Manson/Pugh/Adve, PLDI 2005), not an ad hoc
+    convention; `java.util.concurrent.atomic` adds explicit CAS-based
+    primitives; and `synchronized`/monitors are the high-level lock,
+    implemented once inside the JVM, so ordinary Java code never
+    touches a raw wait/wake race directly. **Decided**: adopt
+    "happens-before" as the vocabulary for whatever Postulate's own
+    memory model specification eventually says — a proven-sound
+    abstraction, fitting naturally alongside a language whose whole
+    foundation is already formal, Hoare-logic reasoning. **Decided,
+    diverging from Java on purpose**: Java's `volatile` is a
+    *declaration-level* qualifier (the whole field is always atomic,
+    every access, no mixing) — Postulate instead follows the C++11/
+    Rust shape, explicit *access-level* builtin operations on an
+    ordinary `*T`, matching this language's own existing preference for
+    explicit builtins/operators over blanket type qualifiers (`sizeof`/
+    `lengthof`, pointer arithmetic) — `own *T` (`v1.3.5`) is the one
+    qualifier exception, justified there specifically because ownership
+    is a whole-lifetime, static property, unlike atomicity, which is a
+    per-access choice. **Also decided**: the eventual high-level lock
+    follows C++/Rust (an ordinary `std`-library type), not Java
+    (`synchronized` is a language keyword only because it hangs off the
+    JVM's own per-object monitor concept, which Postulate has no
+    equivalent of).
+  - **The lower layer's proposed shape, a design sketch, nothing
+    implemented yet**: three new builtins, polymorphic over `T` the
+    same way `sizeof`/`lengthof` already are (no generics needed):
+    ```
+    atomic_load (p: *T, order)                      : T
+    atomic_store(p: *T, value: T, order)            : void
+    atomic_cas  (p: *T, expected: T, new: T, order) : bool
+    ```
+    `order` is one of a small set of new **contextual keywords** —
+    `relaxed` / `acquire` / `release` / `seq_cst` — meaningful only in
+    this one argument position, the identical mechanism §1.4 already
+    uses for `requires`/`ensures`/`old`/`result`/etc., rather than a
+    new enum type (Postulate has no enum concept at all yet — see
+    below). Illustrated with two worked examples (full programs, using
+    real existing syntax everywhere except the three new builtins/
+    keywords): a `sys_mmap`-backed `SharedState { ready, payload }`
+    publish/observe pair (`produce` does the real write then an
+    `atomic_store(&state.ready, 1, release)`; `consume` spins on
+    `atomic_load(&state.ready, acquire) == 0` before trusting
+    `payload`'s visibility — explicit ordering is exactly what stops
+    `opt` from hoisting that load into an infinite loop); and a minimal
+    CAS-based spinlock (`spin_acquire`/`spin_release`), the same shape
+    a future `std::mutex`'s own fast path would use before falling back
+    to `sys_futex`. Not decided yet, flagged for whenever this is
+    actually specified in full: the exact legal `order` subset per
+    builtin (e.g. a plain `atomic_store` shouldn't accept `acquire`,
+    mirroring C++11/Rust's own per-operation restrictions), and whether
+    `atomic_cas` should also offer a variant returning the observed old
+    value (needed for retry-loop patterns), not just the boolean
+    success form shown above.
+  - **Not part of this item, raised in passing by the user, explicitly
+    not being acted on now**: a personal list of other future language
+    additions exists, enums among them (relevant here only because it's
+    the natural representation an `Ordering` *type* would have used
+    instead of the contextual-keyword approach chosen above, if/when
+    enums actually land) — recorded as a live, pending input the user
+    will bring up when ready, not something to chase down now.
+- **`own *T`/ghost-map vs. Rust's two failure histories — part 1 of 2
+  (borrow-checker false positives), resolved by construction, with two
+  caveats; part 2 (`noalias` miscompilation) still open — 2026-10-22.**
+  Motivated by `field_notes_for_edsger.html`'s priority-board item 11,
+  explicitly the survey's own most heavily-weighted track. The item
+  contrasts two, quite different, historically-real Rust failure
+  classes against `v1.3.5`'s own ghost-map design (§4's `v1.3.5` row:
+  a single, address-keyed `valid : address -> bool` map, maintained and
+  checked automatically by the Why3 translation at every allocation,
+  free, and dereference — never a hand-written contract). This entry
+  covers failure history 1 only; history 2 is deliberately left for a
+  separate pass.
+  - **Why the ghost-map avoids Rust's false-positive history — not by
+    being smarter, but by asking a much narrower question.** The
+    borrow checker tries to prove a *static, whole-program aliasing/
+    lifetime* claim; the ghost-map only ever asks "is this address
+    live right now," checked at the point of use. Walking through the
+    three concrete sub-cases the survey lists:
+    - **Self-referential structs** (Rust's own reason for needing
+      `Pin`, still `unsafe` to construct): the ghost-map never builds
+      any intra-struct reference graph at all, so a struct field
+      holding a raw pointer into a sibling field is simply outside
+      what it reasons about. **Not solved — avoided.** Worth stating
+      this plainly in whatever doc eventually introduces `own *T`,
+      not glossed over as if it were a deliberate strength.
+    - **The "get-or-insert" false positive** (Rust's NLL reasons in
+      region-granularity, not per-branch, rejecting two borrows that
+      never actually coexist at runtime): doesn't arise today because
+      `ref` parameters have **no aliasing enforcement at all** — the
+      corresponding *true* positive (two genuinely live mutable
+      aliases to the same data) is equally undetected. Not a sharper
+      analysis; simply no analysis where Rust has one, false positive
+      and real protection both absent together.
+    - **Disjoint-field whole-struct conservatism** (a function call
+      touching only one field gets treated as if it might touch the
+      whole struct, blocking a safe, disjoint borrow of another field):
+      Postulate has no field-granularity aliasing model in any form
+      today, conservative or precise. **Not solved, not yet attempted**
+      — would resurface exactly this way the moment field-level
+      ownership is ever added.
+  - **Caveat 1 — `own *T`'s own checking is static (Why3-proved at
+    compile time, never a runtime fallback), so it has its own,
+    not-yet-characterized false-positive profile, different in shape
+    from Rust's specific region/flow-insensitivity limitations, not
+    necessarily better or worse.** Deliberately not analyzed further
+    now — the user's own call: revisit this once real programs are
+    actually being written in the language, where concrete cases (not
+    speculation) can drive the analysis.
+  - **Resolution path already available for when that happens, no new
+    mechanism needed**: if the automated Why3 backend can't discharge
+    a `valid(p)` obligation that's genuinely true (an analysis
+    incompleteness, not an actual bug), Why3 itself supports real
+    **manual/interactive proof** (tactics, proof scripts, delegation to
+    a full interactive prover when needed) alongside its automated SMT
+    backends. The fix is exactly reusing §6.2's already-decided
+    `verified`/`unverified` trust mechanism from earlier in this plan:
+    prove the obligation by hand once, then mark that module
+    `verified` so the proof doesn't need re-deriving automatically on
+    every build — the identical axiom-acceptance idea already designed
+    for third-party/cached dependencies, just applied here to the
+    compiler's own incompleteness rather than an external package's.
+  - **A worked example of the corresponding *true* positive Postulate
+    currently misses (not a hypothetical)** — and an important
+    correction to how this should be read, from the user directly:
+    ```postulate
+    struct Pair { a: int32; b: int32; }
+
+    // Intended contract (today, only a comment): "from" and "to" name
+    // DIFFERENT memory. If true: to_final = to_orig + from_orig,
+    // from_final = from_orig * 2.
+    function accumulate(from: *int32, to: *int32) : void
+        [ requires: true; ensures: true; ] {
+      *to := *to + *from;
+      *from := *from * 2;
+    }
+    ```
+    Disjoint call, `p1 = {a:5, b:0}`, `accumulate(&p1.a, &p1.b)`:
+    step 1 sets `p1.b := 0 + 5 = 5`; step 2 sets `p1.a := 5 * 2 = 10`
+    — matches the contract exactly. **Aliased call**, `p2 = {a:5,
+    b:0}`, `accumulate(&p2.a, &p2.a)` (same address for both
+    parameters, nothing rejects this): step 1 sets `p2.a := p2.a +
+    p2.a = 5 + 5 = 10`; step 2 then reads the *already-mutated* value,
+    setting `p2.a := 10 * 2 = 20` — not the `10` the disjoint-case
+    contract would suggest. Nothing exotic is happening; the bug is
+    purely that the function's implicit non-aliasing assumption isn't
+    checked anywhere.
+    **The user's own correction to how this should be scoped, not just
+    an example detail**: using non-disjoint pointers here is
+    fundamentally a **logic error in the caller's own intent**, not
+    something the compiler is obligated to catch by default — this is
+    *not* being recorded as "a gap Postulate should eventually close
+    with a mandatory, Rust-borrow-checker-style exclusivity check on
+    every pointer parameter." Most functions taking two pointers don't
+    care about aliasing at all, or are explicitly designed to tolerate
+    it (a `memmove`-shaped function, for instance); forcing exclusivity
+    proof obligations onto all of them by default would be exactly the
+    kind of unsolicited restriction this project avoids elsewhere. The
+    already-available, **opt-in** tool is this plan's own contract
+    system: a programmer who wants protection here writes `requires
+    from != to;` (pointer inequality is already legal, §2.5) — nothing
+    new to design, and no change to the default, unenforced case.
+  - **Part 2 of 2 — the `noalias`-attribute miscompilation history,
+    decided 2026-10-22: `own *T` never emits any alias hint at all, for
+    now.** The mismatch driving this failure class: LLVM's `noalias`
+    attribute technically only means "doesn't alias, within *this
+    function's own scope*"; Rust's `&mut T` wants the much stronger
+    claim "aliases nothing, for its *entire* lifetime, even across
+    inlined/nested calls" — and that gap between what's claimed and
+    what the attribute mechanically preserves is what broke, for real,
+    in 2021: enabling "mutable noalias" miscompiled the `ring` crypto
+    crate, because when LLVM inlines a `noalias`-tagged function and
+    then loop-unrolling duplicates its body, the duplicated copies must
+    each get a *distinct* `!alias.scope` identity (they correspond to
+    genuinely different runtime invocations, potentially touching
+    overlapping memory) — LLVM's inliner failed to do this correctly,
+    so the optimizer concluded differently-numbered copies could never
+    alias, when at runtime they sometimes did. GCC miscompiled the
+    equivalent pattern too — a structural hazard in inlining+unrolling
+    pipelines generally, not one compiler's isolated bug.
+    - **Why `own *T` is exposed to the identical risk, not just an
+      analogous one**: its own exclusivity claim ("nobody else touches
+      this until explicitly consumed") is at least as strong as Rust's
+      `&mut T` — arguably stronger, since consumption can span a wider,
+      more cross-function-boundary scope than a borrow-checker-scoped
+      lifetime. Naively attaching `noalias` to every `own *T` parameter
+      to chase the same optimizations Rust gets would hit the exact
+      same wall the moment such a function gets inlined and duplicated.
+    - **Decided**: `v1.3.5`'s initial implementation emits **no**
+      `noalias`/alias-scope metadata from ownership information at
+      all — `own *T` buys verified memory safety only, full stop,
+      kept deliberately separate from any optimization claim. Real
+      precedent for sequencing it this way: Rust itself shipped its
+      core safety guarantees for *years* before cautiously adding
+      `noalias`-from-`&mut` as a later, separately-vetted performance
+      enhancement — not bundled into the language's first safe-Rust
+      release.
+    - **If alias-hint emission is ever added later** (a genuinely
+      separate future decision, not reopened by this one): it must use
+      real `!alias.scope`/`!noalias` metadata with scope identity tied
+      to **dynamic allocation/invocation identity**, never static call-
+      site identity — directly avoiding the `ring` bug's actual root
+      cause — and should wait until a differential-testing discipline
+      specifically targeting inlining+unrolling+ownership-hint
+      interactions exists (this survey's own recurring "test every
+      `-O` level" discipline, aimed at exactly this rare, hard-to-
+      trigger bug class), not be enabled speculatively.
+  - Both halves of item 11 are now resolved for `v1.3.5`'s own planned
+    scope: part 1 by construction (the ghost-map's narrower question),
+    part 2 by deliberate omission (no alias hints at all, for now).
+- **Generic diagnostics: design the constraint check before the
+  constraint — final priority-board item, both halves resolved,
+  2026-10-28.** Motivated by `field_notes_for_edsger.html`'s item 12,
+  contrasting C++ template diagnostics against Go's own generics
+  retrospective.
+  - **C++'s problem, precisely characterized — a question the user
+    directly raised and got right about half of**: two genuinely
+    separate mechanisms are involved, and only one layer is a
+    compiler-quality matter. (1) SFINAE's "silently drop this
+    candidate on substitution failure" rule is *deliberate,
+    standardized* language semantics (it's what let template
+    metaprogramming do type-trait-style dispatch pre-concepts) — every
+    conformant compiler behaves identically here; the only thing that
+    varies by compiler is how readable the resulting "no matching
+    function" message is once every candidate has been silently
+    dropped. (2) The deeper issue — an error surfacing from *inside* a
+    template's own body, often several instantiation levels down — is
+    a direct, structural consequence of the standard's own two-phase
+    template model: only non-dependent parts are checked at definition
+    time; anything depending on the template parameter is checked only
+    once a concrete type is substituted, because there is no declared
+    contract to check the body against any earlier. **The strongest
+    evidence this is structural, not cosmetic**: fixing it (C++20
+    Concepts) required an actual *language* change — new syntax, a new
+    named-constraint vocabulary — not just a smarter diagnostic printer
+    in an existing compiler. If it were purely a message-quality issue,
+    better formatting alone would have closed it; it didn't, because
+    the underlying problem is *when* the check runs, which only the
+    language itself can move earlier.
+    - **Direct consequence for Postulate, already visible in the
+      current plan**: `v1.2.1`/`v1.2.2` ship as *unconstrained*
+      generics (no bounds at all) — meaning, until type classes are
+      separately decided, Postulate's generic bodies are, structurally,
+      in the *same* two-phase situation C++ templates are in (checked
+      only at monomorphization, against nothing declared in advance).
+      `v1.2.3`'s own two-location diagnostic (call site + the specific
+      line inside the generic definition, modeled on Rust, not C++)
+      fixes the *message quality* layer now — it does not and cannot
+      fix the structural timing gap, since that requires a declared
+      bound to check against, which only type classes would provide.
+      This is an accepted, acknowledged, **temporary** gap for as long
+      as type classes stay undecided, not a flaw needing an emergency
+      fix — the `v1.2.n` table already flags type classes as something
+      that must be explicitly decided (yes or no) before v1 is
+      finished, just not scheduled yet.
+  - **Go's problem — decided: already solved in Postulate, by
+    construction, independent of the type-classes question above.**
+    Go's own decade-long generics debate existed specifically because
+    Go has no operator overloading at all, so a generic function
+    wanting to use `+`/`<` on a type parameter had nothing natural to
+    check against — forcing an entirely separate, bolted-on constraint-
+    interface vocabulary (`constraints.Ordered` and friends) purely to
+    paper over that absence. **Postulate never has this gap**, in
+    either generics mode: a monomorphized generic function's body using
+    `a + b` (for an unconstrained type parameter `T`) is resolved at
+    *monomorphization* time against the exact same operator-overload
+    table (§5.4) Sema already runs for ordinary, non-generic code — the
+    question "does this (now-concrete) type support `+`?" is already a
+    well-formed, already-implemented query, not something needing new
+    vocabulary. Go had to invent `constraints.Ordered` because it had
+    *no* operator-dispatch mechanism to point a constraint at in the
+    first place; Postulate's generics reuse a mechanism that already
+    existed before generics were ever designed.
+    - **Forward-looking guidance for whenever type classes are
+      actually decided/designed** (not a new decision here, just
+      recorded so the eventual design doesn't reinvent this): a bound
+      like "T must support `<`" should be expressed by naming an
+      applicable `operator` declaration (§5.4) directly, not by
+      inventing a parallel, Go-style named-constraint-interface system
+      — the mechanism-reuse principle this item's own verdict states
+      explicitly. Paired with the C++ lesson above: whatever bound
+      syntax is chosen, the generic's own body must be checked against
+      it at *definition* time, not deferred to monomorphization,
+      closing the structural (not just cosmetic) half of the C++
+      problem for the constrained-generics case specifically.
+  - **This closes the full twelve-item priority board** from
+    `field_notes_for_edsger.html`'s cross-language bug survey (started
+    2026-09-05, as documentation-only decisions throughout; several —
+    the `!=` fcmp fix, the comparison-only operator-overload narrowing,
+    `struct_copy_semantics.ptl` — also got real code changes and
+    verified regression runs along the way). Items left with concrete,
+    separately-tracked future work rather than a closed answer: the
+    `ref`-call-site syntax discrepancy vs. §3.9 (item 06); the atomic-
+    primitives design sketch awaiting real implementation (item 10);
+    `own *T`'s own false-positive profile, parked for real programs
+    (item 11); and type classes themselves, still undecided one way or
+    the other (this item, and `v1.2.n`'s own table).
+
+### User-proposed language additions, raised 2026-10-28, beyond the survey's own 12 items
+
+Four ideas the user brought separately, outside the cross-language
+survey, while reviewing what to batch into the next reference update.
+Two are decided below; the other two (`enum`, new loop forms) need
+more design work and are tracked separately as they're worked through.
+
+- **Decided: `->` is already full, existing behavior — a reference
+  documentation gap, not a new feature.** Checking `Sema.ptl`'s own
+  comment on `is_const_lvalue` confirms `.` already auto-dereferences
+  through a pointer base exactly like `->` does (`p.field`/`p->field`
+  are already listed there as equivalent "auto-deref" forms), and
+  `kitchen_sink_v1_1.ptl`'s own `demoArrowDeref` already exercises both
+  spellings interchangeably on the same pointer. `->` is purely an
+  alternate, C-familiar spelling for what `.` (and `[]`) already do on
+  a pointer-typed base — one level of auto-dereference per application,
+  not a chase-through-everything mechanism. Neither §2.8 nor §3.10
+  documents this at all today. **Queued for the next reference batch
+  update**: add this to both sections, explicitly, rather than leaving
+  implemented-but-undocumented behavior in place.
+- **Decided: all six compound-assignment operators, both the bitwise
+  and logical families.** Extending `v1.1.n`'s existing `:+`/`:-`/`:*`/
+  `:/` pattern (§4.2 — always an exact mirror of the matching binary
+  operator, never an abbreviation) to the remaining binary operator
+  families:
+  - **Logical (`bool` operands)**: `:&&`, `:||`, `:^^` — mirroring
+    `&&`/`||`/the proposed `^^` (item 10's own queued logical-XOR
+    addition) exactly, not the single-character bitwise spellings. This
+    was the key correction to the user's own first-draft naming (`:&`/
+    `:|`/`:^`) — those symbols already belong to the bitwise family
+    below, and reusing them for `bool` compound-assignment would have
+    broken the "compound operator mirrors the binary operator's own
+    spelling, always" rule every existing compound operator already
+    follows without exception.
+  - **Bitwise (integer operands)**: `:&`, `:|`, `:^` — mirroring `&`/
+    `|`/`^` (§3.3), the genuinely single-character family. A real,
+    common systems-programming pattern (flag manipulation, `flags :|
+    BIT;`) this plan didn't have a dedicated spelling for yet.
+  - Both families desugar exactly like the existing compound operators
+    already do (`lvalue :OP expr` ≡ `lvalue := lvalue OP expr`) — no
+    new mechanism, just filling out the existing pattern to cover every
+    binary operator family instead of only arithmetic. **Queued for the
+    next reference batch update** alongside the `->` documentation fix
+    and item 10's own `^^` addition (all three touch §1.6/§3.1-adjacent
+    territory, worth landing together).
+- **Native `enum` — partly decided, 2026-10-28; remaining details
+  still open.** Decided so far:
+  - **Plain, C-style enum, not a data-carrying sum type.** Named
+    integer constants only, no per-variant payload. Keeps the
+    already-decided "no `switch`/`match`" call intact: branching on an
+    enum value is an ordinary `if`/`elseif` chain comparing against
+    its variants. A sum-type enum was considered and not chosen — it
+    would need a discriminated-union layout and some pattern-matching
+    construct to unpack payloads safely, a much larger feature.
+  - **Mandatory, explicit backing type**: `enum Color : uint8 { Red,
+    Green, Blue }` — matches the language's "always know your sizes"
+    stance; there is no implicit default width.
+  - **Optional explicit variant values** (`ReadF := 1, WriteF := 2,
+    ExecF := 4`), alongside automatic numbering by default — needed
+    for bitflag-style enums to be useful together with this section's
+    own new bitwise `:&`/`:|`/`:^` compound operators. Bitwise
+    operators stay integer-only (§3.3), so flags combine via an
+    explicit `as` to the backing type (`perms :| (Flag::WriteF as
+    uint8);`), not by making `|` work on enum values directly.
+  - **An enum is a type symbol, exactly like a struct** ("model A") —
+    declared inside a namespace, imported with the same `use` rules,
+    found by the same file-discovery rules. The alternative ("model
+    B", the enum acting as its own namespace, `\Graphix\Color`) was
+    rejected: it collides with file discovery (a namespace path maps
+    to a directory, so it would look for `Graphix/Color/`) and with
+    the fact that a namespace alias is only ever a prefix, never a
+    type, while an enum must also be usable as a type.
+  - **Variants are always `::`-scoped** (`Color::Red`), never dumped
+    bare into the enclosing scope C-style. `::` now reads uniformly as
+    "the member on the right, inside the thing on the left" — a
+    namespace alias's symbol, or an enum type's variant. **No bare
+    variant import** (`use \Graphix::Color::Red;` is not a valid
+    form): that would reintroduce C's flat-dump problem through the
+    back door.
+  - **`::` chains up to three parts are valid, in both expression and
+    type position** (the user's explicit call), so a namespace-level
+    import is fully usable for enums:
+    ```postulate
+    use \Graphix::Color;              // symbol import
+    mut a : Color := Color::Red;
+
+    use \Graphix::Color as Col;       // symbol import, renamed
+    mut b : Col := Col::Red;
+
+    use \Graphix;                     // namespace-level import
+    mut c : Graphix::Color := Graphix::Color::Red;
+
+    use \Graphix as G;                // namespace-level, aliased
+    mut d : G::Color := G::Color::Red;
+    ```
+    Three parts is the natural maximum, not an arbitrary cap: the only
+    things with `::`-reachable members are namespace aliases (members:
+    symbols) and enum types (members: variants), so the deepest
+    possible chain is `NamespaceAlias::EnumType::Variant`. Struct
+    fields are reached with `.` on a *value*, never `::` on a type.
+  - **Generalization this forces, not enum-specific**: `Alias::Type`
+    must be valid in **type position** for *every* type symbol, structs
+    included (`mut v : Math::Vector;`). Without it, a namespace-level
+    `use` — which by design grants access only through the prefixed
+    form — could never be used to name a type at all, a gap in the
+    design itself rather than something particular to enums. (The
+    current parser doesn't accept this yet; per the user's own
+    standing guidance that's an implementation lag, not a design
+    constraint.)
+  - **One local-name pool per file**: a namespace alias and an
+    imported symbol share the same set of local names, so `X::Y` is
+    never ambiguous about what `X` is. Two `use`s binding the same
+    local name stays the existing ambiguity error, now explicitly
+    covering an alias-vs-symbol collision as well.
+  - **Variant values: all explicit or none, never mixed** (decided
+    2026-10-28, the user's own call — rejecting the C-style "previous
+    `+ 1`, an explicit value resets the counter" proposal as less
+    clean and less deterministic). Either every variant carries an
+    explicit value, or none does and they are numbered `0, 1, 2, ...`
+    in declaration order. A mix is a compile error. Reading any one
+    variant's value then never depends on its neighbours.
+  - **Every variant value is unique** — two variants sharing a value
+    is a compile error (no C-style aliasing of enumerators). An
+    explicit value that doesn't fit the backing type is a compile
+    error too.
+  - **Comparisons work on the underlying representation**: `==`/`!=`
+    *and* the ordering operators (`<`, `>`, `<=`, `>=`) apply to enum
+    values natively (no `operator` declaration needed), with exactly
+    the semantics of the backing type — signedness included, so for
+    `enum E : int8 { A := -1, B := 1 }`, `E::A < E::B` holds. Both
+    operands must be the same enum type; comparing an enum against a
+    bare integer still needs an explicit `as`.
+  - **This makes the representation part of the language standard,
+    defined precisely**: an enum value has *exactly* its backing
+    type's size, alignment, and bit pattern (`sizeof(Color) ==
+    sizeof(uint8)`), and its bit pattern *is* its variant's integer
+    value. **Variant-count limit**: bounded first by the backing type
+    itself (all values unique, so at most as many variants as the type
+    has distinct values — 256 for `uint8`), and second by an
+    implementation limit for which the reference states only a
+    **guaranteed minimum**, not an exact number (the user's call —
+    the same idea as C's own translation limits, C11 §5.2.4.1's "at
+    least 1023 enumeration constants"). **The guaranteed minimum is
+    65,536 variants** (decided 2026-10-28): every enum with a 16-bit
+    backing type is therefore guaranteed to be accepted by every
+    conforming compiler, which also makes it the portability boundary
+    for `.pto` files read by a different compiler (e.g. Fothi reading
+    an Edsger-built `.pto`). A compiler may accept more.
+  - **`as` from an integer to an enum is an error if the value matches
+    no declared variant** (decided 2026-10-28). For a compile-time
+    constant this is a direct compile error. For a run-time value the
+    conversion carries an implicit precondition ("the value is one of
+    the declared variants") that `v1.3.3` turns into a proof
+    obligation; an undischarged obligation is a hard compile error,
+    matching this plan's mandatory-verification stance. In practice
+    this forces external input (a byte read from a file or socket) to
+    be validated before conversion, which the verifier can then use to
+    discharge the obligation. The enum → integer direction (`as`
+    to the backing type, or any wider integer type) is always valid.
+  - **How an enum fits `.pto` and the shadow cache (`v1.4.2`/`v1.4.3`),
+    worked through 2026-10-28:**
+    - **An enum is pure interface.** A function has a body that is
+      private to it (§6.2c: a body-only edit never invalidates
+      dependents); an enum has no such part — its name, backing type,
+      and every variant name and value are all public surface. So an
+      enum lives entirely in the `.pto`, any change to it is an
+      interface change, and it has no `.proof` of its own: its
+      well-formedness (unique values, all-or-none explicit values,
+      values fit the backing type) is an ordinary compile-time check,
+      not a Why3 obligation. The WhyML translation can generate an
+      enum's axioms (its variant set) from the `.pto` alone — exactly
+      §6.2c's "load signatures and contracts, never bodies" model.
+    - **Canonical hash form**, extending the cross-file-mismatch
+      entry's own canonical grammar above:
+      ```
+      enum_sig ::= fqn ":" backing_type "{" name "=" value ("," name "=" value)* "}"
+      ```
+      e.g. `\Graphix::Color:uint8{Red=0,Green=1,Blue=2}`. Two pinned
+      details: variants are listed **sorted by value**, not in
+      declaration order — reordering explicitly-valued variants in the
+      source changes no meaning and so changes no hash (no spurious
+      invalidation), while reordering auto-numbered ones changes their
+      values and so correctly changes the hash; the same "hash the
+      meaning, not the surface form" principle as hashing struct fields
+      in post-reorder order. And values are always written out in one
+      pinned decimal spelling, even when auto-numbered, so `16nFF` and
+      `255` can never hash differently.
+    - **Dependents reference an enum by `fqn#hash`**, the same Merkle
+      rule as struct-typed components, so a function taking or
+      returning an enum gets a new mangled name when the enum changes.
+      Uses inlined into bodies (variant constants) are covered by the
+      type-identity marker symbols decided in the cross-file-mismatch
+      entry above — the enum case is what surfaced that gap.
+  - **Surfaced during the `.pto` analysis, now decided separately**:
+    the `.pto`-derived axiom "every `Color` value is a declared
+    variant" is only sound if nothing can bypass the `as` obligation
+    above — raw pointer reinterpretation could. Resolved by the
+    "invalid bit patterns" entry below, which covers every type with
+    this property, not just enums.
+- **Invalid bit patterns via pointer reinterpretation — "B-lite"
+  decided 2026-10-28, applies to every type with a validity invariant;
+  "B-full" recorded as a possible future refinement.** Surfaced while
+  fitting `enum` into the `.pto` design, but the problem is general.
+  - **The problem**: §3.7a allows free pointer reinterpretation (`*T
+    as *U`, any `T`/`U`, `*void` included), which bypasses every
+    check that guards how a value of a given type is produced. Two
+    directions: **reading** (`*(buf as *Kind)` reads raw bytes as a
+    `Kind` without the integer → enum `as` obligation ever running)
+    and **writing** (`*(&c as *uint8) := 7;` corrupts an
+    already-valid `Color` variable through a differently-typed alias
+    — the more dangerous direction, since it breaks a value that was
+    correctly initialized). The consequence in verified code is
+    concrete, not cosmetic: if an array's length is the number of
+    variants and the bounds proof for `arr[c as uint8]` relies on `c`
+    being a valid variant, a smuggled-in invalid value causes an
+    out-of-bounds access in a *proven-correct* program. Same back door
+    as the NaN entry's case (4), with a worse consequence — there, the
+    result was still a defined IEEE value; here, a verified claim
+    becomes false.
+  - **Which types this applies to — every type whose set of valid
+    values is narrower than the set of its bit patterns** (the user's
+    call: all of them, `ufloat` included):
+    - `bool` — valid only as 0 or 1. The field notes' C section
+      already records this exact hazard ("reinterpreting raw bytes as
+      `bool` risks a trap representation"), it just never made the
+      12-item board.
+    - every `enum` — valid only as a declared variant value.
+    - `ufloat32`/`ufloat64` — valid only as non-negative. This
+      overturns §2.4's current note that `ufloat` is "a
+      documentation-and-unary-minus safety net, not an airtight
+      guarantee"; queued for revision in the next reference batch
+      update (see the open `ufloat` consequences below).
+    - function-type values (`v1.1.10`) — valid only as the address of
+      a real function of that type. Forged from raw bytes and then
+      called, one is an arbitrary jump; `v1.3.5`'s ghost map checks
+      dereferences, not calls through a function value, so this needs
+      the same treatment. **Plus, decided 2026-10-28 (the user's
+      call): every cast involving a function type is forbidden** —
+      see the dedicated sub-entry below.
+    - `own *T` (`v1.3.5`) — valid only as the unique owning handle of
+      a live allocation. A second `own *T` forged by reinterpretation
+      (e.g. reading a struct with an `own *T` field from raw bytes)
+      forges ownership itself and leads straight to a double free;
+      the liveness ghost map alone doesn't catch that.
+    - any struct or array containing one of the above, per field or
+      element.
+    **Total types** (every bit pattern valid), unaffected: every
+    integer type, `uintptr`, `char`, `float32`/`float64` (NaN included
+    — item 05 already treats NaN as a legal value), plain `*T`/`*const
+    T` as bit patterns (whether *dereferencing* one is safe stays
+    `v1.3.5`'s liveness ghost map's job), and composites made only of
+    total types.
+  - **Options considered.** (A) A static cast rule in the style of
+    Rust's `zerocopy`/`FromBytes` (forbid casting *into* a pointer to
+    an invariant-bearing type): simple and needs no verifier, but
+    *not airtight* — laundering through `*void` or `uintptr` erases the
+    pointee type and slips past it, and it doesn't close the write
+    direction at all. (B-lite, chosen) and (B-full, deferred), below.
+    Leaving it as a documented gap was not an option: it contradicts
+    the already-decided "an invalid enum value is an error."
+  - **Decided — B-lite: an address-keyed validity fact, maintained by
+    the verifier.** The verifier tracks, per address, whether the last
+    write there was a *typed* write of a valid value of the
+    invariant-bearing type in question. A typed write (assigning a
+    `Kind` value through a `*Kind`, or to a `Kind` variable)
+    establishes the fact; **any other write** to that address (through
+    a `*uint8`, a reinterpreted pointer, a raw `sys_read` into the
+    buffer) makes it **unknown**. Reading an invariant-bearing type is
+    a proof obligation that the fact holds at that address; an
+    undischarged obligation is a hard compile error, per the
+    mandatory-verification stance. Fresh, never-written memory starts
+    out unknown, which is the heap-side counterpart of item 09's
+    definite-assignment rule for locals.
+    - **Why it's airtight**: it's the same idea that let `v1.3.5`
+      close the use-after-free gap — **key the fact by address, never
+      by pointer type or value**. Laundering through `*void` or
+      `uintptr` doesn't change the address; a write through any alias
+      updates the same address's fact.
+    - **Zero runtime cost**: purely static, no checks or data at run
+      time. Obligations arise only for reads of invariant-bearing types
+      through pointers or through storage whose address has been
+      taken; plain local variables that never have their address
+      taken need none.
+    - **The resulting idiom for raw input** (a byte from a file or a
+      socket): read it as a total type, validate it, then convert with
+      `as` — the conversion's own obligation is discharged by the
+      check. Reading the same bytes directly through a reinterpreted
+      `*Kind` is rejected:
+      ```postulate
+      enum Kind : uint8 { Ping := 1, Data := 2 }
+
+      function handle(buf: *uint8) : void [ requires: true; ensures: true; ] {
+        mut raw : uint8 := *buf;            // total type: no obligation
+        mut k : Kind;
+        mut kp : *Kind := buf as *Kind;    // the cast itself is allowed
+
+        if (raw == 1 || raw == 2) {
+          k := raw as Kind;                 // obligation discharged by the check
+          if (k == Kind::Ping) { ... }
+        }
+        if (*kp == Kind::Data) { ... }      // fact at this address unknown: compile error
+      }
+      ```
+      (All declarations at the top of the function, as `func_block
+      ::= decl* stmt*` requires — an earlier draft of this example got
+      that wrong, and the user caught it.)
+  - **Recorded for possible future introduction — B-full**: the same
+    as B-lite, plus a verification memory model that relates different
+    typed views of the same bytes, so a value validated through one
+    view (the `uint8` at address A) becomes usable through another
+    (the `Kind` at the same address A) without the explicit `as` step.
+    More expressive, considerably more complex to verify. Worth
+    revisiting only if real programs show B-lite's restriction (raw
+    bytes reach an invariant-bearing type only via a total type plus
+    `as`) to be genuinely painful.
+  - **Related observation, not a decision**: reading a whole struct
+    with an enum field from a raw buffer isn't a reliable wire-format
+    technique in v1 anyway, enum or not — the already-decided
+    field-reordering rule means declaration order isn't memory order,
+    and the order-preserving `ordered struct` is Fothi scope. B-lite
+    handles that case correctly regardless, once `ordered` exists.
+  - **Optimizer hint this enables, under the usual discipline**: once
+    every read of an invariant-bearing type is proven valid, Codegen
+    could attach LLVM `!range` metadata to enum and `bool` loads (as
+    Rust does) — but only for reads whose obligation has actually been
+    discharged, exactly like `nsw`/`nuw` (item 03). In the bootstrap
+    era, with no verifier, an invalid value carrying `!range` would
+    become `poison`: C-style undefined behaviour.
+  - **`ufloat` made airtight — decided 2026-10-28.** For `bool`,
+    enums, function values and `own *T`, reinterpretation is the only
+    way to produce an invalid value, so B-lite alone closes it.
+    `ufloat` is different: **ordinary arithmetic can break its
+    invariant too** — `a - b` with `a < b` goes negative; `0.0 / 0.0`,
+    `inf - inf` and `0.0 * inf` produce NaN — and so can `as` from a
+    signed `float`. All three of the following were accepted:
+    1. **The precise invariant**: `x >= 0.0` under IEEE comparison.
+       This admits `+0.0`, `-0.0` and `+inf`, and excludes every
+       negative value and every NaN.
+    2. **Implicit proof obligations** on `ufloat` subtraction (`a >=
+       b`) and on `float` → `ufloat` conversion (`x >= 0.0`).
+    3. **Item 05's NaN domain obligations become mandatory for
+       `ufloat` operands**: an undischarged one is a hard compile
+       error, because a NaN result violates the invariant. This is a
+       deliberate divergence from item 05's plain-`float` rule, where
+       an undischarged NaN obligation simply lets NaN propagate.
+    Operations that preserve the invariant on their own (`+`, `*`
+    apart from `0.0 * inf`, `/` apart from `0.0 / 0.0`, `**` with its
+    non-negative base, `_/`) need no new obligation. **Queued for the
+    next reference batch update**: §2.4's note that `ufloat` is "a
+    documentation-and-unary-minus safety net, not an airtight
+    guarantee" is replaced by this — `ufloat` becomes a real, verified
+    invariant.
+  - **No casts involving function types at all — decided 2026-10-28
+    (the user's call).** The design already says "a function-typed
+    value is only ever a reference to an already-existing, *named*
+    top-level function" (the `v1.1.10` function-type entry above); a
+    cast is the one thing that could make that statement false, so the
+    ban turns the existing intent into an enforced rule. The dangers it
+    removes, both confirmed: a function value forged from an integer
+    or raw bytes lets the program jump to an arbitrary address (the
+    classic arbitrary-code-execution primitive); and a cast between
+    two different function types calls a real function with the wrong
+    argument layout — wrong registers, a corrupted stack — the same
+    mismatched-signature hazard as the cross-file-mismatch entry,
+    only inside a single program. The rule, precisely:
+    - **No `as` conversion with a function type on either side** — not
+      to or from any integer type or `uintptr`, not to or from any
+      pointer type, and not between two different function types. (If
+      a `pure` function value may be used where a non-`pure` function
+      type is expected, that is an implicit typing rule, not a cast,
+      and is unaffected by this ban.)
+    - **No pointer reinterpretation where either pointee type is, or
+      contains, a function type** — directly, or through a struct
+      field or array element, in **both** directions, and the same for
+      conversions between `uintptr` and such pointers. The "from"
+      direction matters just as much as the "to" direction: casting a
+      `*Callbacks` (a struct with a function-typed field) to `*void`,
+      `*uint8` or `uintptr` launders its address into a total-typed
+      view, through which raw bytes could then overwrite the function
+      field.
+    - **Function values are never `null`**, as a consequence of the
+      design statement above: `null` is a pointer literal, not a
+      function value, and an unassigned function-typed variable is
+      already covered by item 09's definite-assignment check.
+    - **Heap allocation of types containing function values** goes
+      only through the typed allocating `std` wrapper — already, per
+      `v1.3.5`, the only source of `own *T` — which becomes the one
+      sanctioned place where raw memory turns into a `*T` for such a
+      `T`. B-lite then guarantees that a freshly allocated function
+      field can't be called before a typed write has set it.
+    - **B-lite still applies to function types, as defence in depth.**
+      The ban closes every *cast* path, but a total-typed pointer can
+      still reach function-typed storage through out-of-range pointer
+      arithmetic (undefined behaviour per §2.5, bounds checking being
+      an opt-in run-time build only); B-lite catches the following
+      call, because the write makes that address's fact unknown. The
+      ban's own advantage is the earlier, clearer error: at the cast
+      site, not at a later call site.
+    - **Deferred to a later Edsger version, not Fothi** (the user's
+      call, 2026-10-28): bare-metal code has genuine needs here. An x86
+      interrupt descriptor table stores handler addresses as integers
+      split across offset fields; a bootloader jumps to a loaded
+      kernel's entry point; firmware entry points get called at known
+      addresses. The two directions differ in risk — function →
+      address only observes, address → function forges. Nothing in
+      this plan's own scope needs either (`v1.4.1`'s dynamic linking is
+      load-time, resolved by `ld.so`, with no runtime `dlsym`-style
+      loading planned), so the full ban stands through this plan. A
+      later Edsger version (`v1.5.n` or beyond, see "Beyond this plan")
+      should design a controlled mechanism — a dedicated builtin, an
+      explicit verification obligation, or a restriction to
+      `unverified` modules — rather than reopen `as`.
+    **Queued for the next reference batch update**: §3.7a's cast
+    table gains an explicit "never castable" row for function types and
+    pointers to types containing them.
+- **New loop forms (`do`, `for`, `foreach`) — in progress, one
+  foundational point decided 2026-10-28:**
+  - **No loop-scoped variables. The declaration rule stays absolute.**
+    A loop variable is declared at the top of the function like every
+    other local (`func_block ::= decl* stmt*`, §9), and a `for`/
+    `foreach` header only *assigns* to it — it never declares. The
+    user's original phrasing ("mivel lokálisan nem lehet változót
+    létrehozni, a for és a foreach is zártabb") meant that these
+    loops are *more restricted* than their C counterparts for exactly
+    that reason; an earlier draft of this entry had misread it as
+    "these loops would be the first construct with their own scope."
+    Consequences: no new scoping mechanism in Sema, and the loop
+    variable stays visible after the loop, holding its final value.
+    ```postulate
+    function sum(arr: *int32, n: int32) : int32
+        [ requires: n >= 0; ensures: true; ] {
+      mut total : int32 := 0;
+      mut i : int32;
+
+      for (i := 0; i < n; i :+ 1)
+          [ invariant: i >= 0 && i <= n; decreases: n - i; ] {
+        total :+ arr[i];
+      }
+      return total;
+    }
+    ```
+  - **A benefit independent of that choice**: in a `while` loop,
+    `continue` skips whatever increment sits at the end of the body —
+    `kitchen_sink_v1_1.ptl`'s own `loopDemo` works around exactly this
+    by hand (`if (i == 3) { i := i + 1; continue; }`). A `for` loop's
+    step clause runs after `continue` too, removing that well-known bug
+    class.
+  - **`for` — decided 2026-10-28:**
+    ```ebnf
+    for_stmt ::= "for" "(" for_init? ";" expr ";" for_step? ")" loop_block block
+    for_init ::= assign_pair ("," assign_pair)*
+    for_step ::= assign_pair ("," assign_pair)*
+               | "++" lvalue | lvalue "++" | "--" lvalue | lvalue "--"
+    ```
+    - **A comma only ever means simultaneous assignment** (the user's
+      own rule). The init part and the step part are each *one*
+      assignment statement without its `;` — possibly multi-pair, with
+      exactly §4.2's existing simultaneous semantics (every right-hand
+      side is computed from the state before any pair is assigned;
+      compound pairs like `i :+ 1, j :- 1` included) — or the step is
+      exactly *one* `++`/`--`. A comma-separated *sequence* of
+      independent steps, C's comma operator style (`i++, j--`), is not
+      a valid step: it would read as "first this, then that," which is
+      not what a comma means anywhere else in the language.
+    - **The condition is mandatory**; init and step are optional.
+    - **When the step runs, exactly**: once after each complete
+      execution of the body, and once after a `continue` executed
+      anywhere in the body (inside nested `if` blocks too; a `continue`
+      inside a nested loop belongs to that inner loop) — in both cases
+      followed by the next evaluation of the condition. It does **not**
+      run before the first iteration, after a `break` (the loop exits
+      immediately), when the condition evaluates to false (the loop
+      exits without stepping again), or after a `return` from the body.
+    - **The `continue` difference from `while`, exactly**: in a
+      `while`, `continue` jumps straight to the next evaluation of the
+      condition, skipping everything left in the body — including an
+      increment written at its end, the bug `loopDemo` works around by
+      hand. In a `for`, `continue` jumps to the step, and the step then
+      leads to the condition. So a `for` is `init; while (cond) [...] {
+      body; step }` *except* that every `continue` in the body targets
+      the step rather than the condition — not pure sugar over
+      `while`.
+    - **`decreases` stays explicit**, never inferred, even for the
+      common counter shape — §7.1's own principle that clauses are
+      mandatory and stated honestly. The clause block can't be omitted
+      anyway, since an `invariant` is mandatory too.
+  - **Where the `invariant` is checked — decided 2026-10-28, for
+    `while` and `for` alike (and every future loop form)**: *"the
+    invariant must hold at the loop head, before every evaluation of
+    the condition"* — and, explicitly, **the invariant check happens
+    *immediately* before the condition is evaluated, with no other
+    operation in between**, binding the two operations together (the
+    user's own addition). In a `while` that point is reached on entry
+    and after every body execution; in a `for`, after the init part
+    and after every step. Two consequences of tying them together: in
+    verification, the invariant and the condition are always evaluated
+    against the same state; in `v1.3.2`'s checked build, the run-time
+    invariant assertion is emitted directly in front of the condition
+    test, never earlier. **Why "before the condition" and not merely
+    "before the body"**: the two differ only at loop exit, before the
+    final, false evaluation of the condition, and that one point is
+    exactly what the reference's own DO rule needs (§7's formal rule,
+    condition 2: `P ∧ ¬π ⇒ R` — the invariant together with the false
+    condition is what proves what holds after the loop). Before every
+    body execution the invariant still holds, together with the
+    condition (condition 5–6 of the same rule starts the body from `P ∧
+    π`). **Queued for the next reference batch update**: §7.1's current
+    `while` wording ("immediately before the loop's condition is first
+    checked, and again after every iteration's body finishes") is
+    replaced by this formulation — same point, stated unambiguously,
+    and no longer at odds with `for`'s step.
+  - **`invariant: true;` acknowledged as inelegant, kept** (the user's
+    own remark): for a loop with no meaningful invariant it's the
+    honest statement §7.1 asks for, so it stays legitimate — real code
+    (a kernel scheduler loop, say) will usually have something
+    stronger to state.
+  - **Extern declarations may carry a contract block — decided in
+    principle 2026-10-28, details deferred.** Needed so a raw syscall
+    can state its behavior as a trusted axiom (e.g. that
+    `sys_exit_group` never returns). The details wait for the syscall
+    interface itself to mature — today's fixed, Linux-x86-64-only
+    syscall list is too limited to design this against; it belongs
+    with `v1.4.4`'s generalization of that interface.
+  - **Non-terminating code and code that ends the process — `endless`
+    and `terminal`, decided 2026-10-28.** The problem: §7.1 makes a
+    `decreases` mandatory on every loop, so every loop must provably
+    terminate — and a kernel's scheduler or idle loop, a server's event
+    loop, or a firmware main loop never does, by design, so none of
+    them can be written honestly today. The language also has no
+    notion of a function that ends the process instead of returning
+    (§4.5: even `sys_exit_group` isn't treated as diverging, so a
+    non-`void` function needs a dummy `return` after calling it).
+    - **First draft, rejected by the user, and why**: mark a
+      never-returning function with a bare `ensures: false;` and let a
+      call to it simply end the path — in Hoare logic every claim is
+      vacuously true after a call that never returns. That makes every
+      contract trivially satisfiable by ending the process: a `sqrt`
+      whose body is a single `panic()` would verify exactly like a
+      correct one, and a function with an error branch would promise
+      only "if I return, R holds", never that valid input actually
+      returns. For a never-returning loop it was worse still: the
+      contract could not tell a correct, forever-running idle loop from
+      one that crashes on its first iteration — the user's objection
+      was precisely that such a contract says nothing about the case
+      where everything runs correctly.
+    - **Decided: two function-level clauses, each with an entry-state
+      condition, both false by default.** The condition uses the same
+      vocabulary as `requires` (parameters and their entry values).
+      | Clause | Absent (default) | Present |
+      |---|---|---|
+      | `terminal: C;` | the function never ends the process (or thread) | it may end the process instead of returning, but only if `C` held at entry |
+      | `endless: C;` | the function must terminate | it may run forever, but only if `C` held at entry |
+
+      `ensures` always describes the normal return, and nothing else.
+    - **The key rule — reaching an operation that may end the process
+      or run forever is an obligation, never a vacuous end of the
+      path.** At a call to a function whose `terminal` condition can
+      hold there, the caller must either prove that condition false at
+      the call, or have its own `terminal` condition cover the case
+      (it must have held at the caller's own entry). The same for
+      `endless`, and for a loop marked `endless` (below). A `pure`
+      function may carry neither clause — contracts call `pure`
+      functions, so they must always return.
+    - **What a contract now says about the correct case** — the point
+      of the user's objection:
+      ```postulate
+      function parse_digit(c: char) : uint8
+          [ requires: true;
+            ensures: result <= 9;
+            terminal: (c as uint8) < 48 || (c as uint8) > 57; ] {
+        if ((c as uint8) < 48 || (c as uint8) > 57) {
+          panic();
+        }
+        return (c as uint8) - 48;
+      }
+      ```
+      For a digit character the function is *guaranteed* to return,
+      with a result of at most 9; only for anything else may it end the
+      process. A caller that proves it passes a digit gets full total
+      correctness and needs no `terminal` clause of its own; if the
+      `panic` were reachable for valid input too, verification fails.
+      And for a loop that should never end:
+      ```postulate
+      function idle() : void [ requires: true; ensures: false; endless: true; ] {
+        while (true) [ invariant: true; endless; ] {
+          wait_for_interrupt();
+        }
+      }
+      ```
+      Read together: it never returns (`ensures: false`), it may run
+      forever (`endless`), and — having no `terminal` clause — it never
+      ends the process, so any `panic` inside must be provably
+      unreachable. The contract states that the loop runs forever
+      *without failing*. `panic` and `sys_exit_group` get `[ requires:
+      true; ensures: false; terminal: true; ]`: not `endless`, so they
+      must terminate, yet they can't return, so they always end the
+      process. (`sys_exit_group`'s contract needs extern contract
+      blocks, decided above in principle.)
+    - **Loop level**: a bare `endless;` in a loop's clause block, in
+      place of `decreases`, means "this loop need not terminate". It is
+      only legal where the enclosing function's `endless` condition
+      held at entry — reaching such a loop is itself an `endless`
+      obligation. The `invariant` stays mandatory, and every obligation
+      inside the body (memory safety, overflow, validity facts) still
+      applies: a kernel scheduler loop's safety properties stay fully
+      verified, only termination isn't claimed. No dedicated `loop`
+      keyword: `while (true)` with `endless` is already explicit.
+    - **Environment-dependent failures** (an allocator that ends the
+      process when memory runs out) are honestly marked `terminal:
+      true;`, and that propagates to every caller. Deliberately: it
+      makes visible where a program can stop, and pushes kernel code
+      towards returning error codes instead.
+    - **Reachability (§4.5) follows from the contract**: code after a
+      call to a function whose contract contains `ensures: false` is
+      unreachable, so no dummy `return` is needed after `sys_exit_group`
+      — without special-casing one extern's name, which §4.5 explicitly
+      wanted to avoid.
+    - **Names**: `endless` was preferred over JML's `diverges` (the
+      most natural reading in both positions — `endless: true;` and a
+      loop's `endless;`). `terminal` replaced a working name `halts`:
+      it's the exact counterpart of `endless` (one never ends, the
+      other ends everything), neutral enough for a successful `exit(0)`
+      as well as a `panic`, and avoids "halt", which in computability
+      theory *means* "terminates" — a normally returning function
+      "halts" in that sense, so `halts: C;` invited the opposite
+      reading.
+    - **Precedents**: JML's `ensures` / `signals` / `diverges P`
+      (non-termination allowed only when `P` held in the pre-state,
+      default false) — the direct model; Dafny's `decreases *`, with
+      its rule that a caller of a possibly non-terminating method must
+      itself be marked; SPARK's `No_Return`, `Always_Terminates` and
+      `Exceptional_Cases`; Rust's `!` type and `loop`.
+    - **Queued for the next reference batch update**: §1.4's contextual
+      keyword table gains `terminal` and `endless`; §7.1 gains both
+      clauses, and its "every `while` must carry at least one
+      `decreases`" becomes "at least one `decreases`, or `endless`";
+      §4.5's reachability note is replaced by the contract-based rule.
+  - **`do` — decided 2026-10-28:**
+    ```ebnf
+    do_stmt ::= "do" loop_block block "while" "(" expr ")" ";"
+    ```
+    The clause block comes right after `do`, before the body — the
+    user's choice, because it fits the forms already decided: **in
+    every loop form the clause block stands immediately before the
+    loop body** (`while (cond) [...] {...}`, `for (...) [...] {...}`,
+    `do [...] {...} while (cond);`). An alternative placing the block
+    after the condition, so that it sat textually next to the
+    condition it's checked with, was considered and not chosen: the
+    "invariant check immediately before the condition" coupling
+    decided above is about what happens at run time and in
+    verification, not about source layout. The trailing `;` is needed
+    because the statement doesn't end in a block (unlike `while` and
+    `if`). **Acknowledged trade-off**: in a `do` loop the invariant is
+    written *before* the body but checked *after* it, which can mislead
+    a reader — not a critical flaw, but the reference must state the
+    order explicitly (below) rather than leave it to be inferred from
+    the layout.
+  - **Execution order of every loop form, to be stated explicitly in
+    the reference exactly like this** (the user's explicit request):
+    - `while (cond) [clauses] { body }`: (1) invariant check; (2)
+      evaluate `cond` — false: the loop ends; (3) body; back to (1). A
+      `continue` goes to (1); a `break` ends the loop.
+    - `for (init; cond; step) [clauses] { body }`: (1) `init`, once;
+      (2) invariant check; (3) evaluate `cond` — false: the loop ends;
+      (4) body; (5) `step`; back to (2). A `continue` goes to (5); a
+      `break` ends the loop without running `step`.
+    - `do [clauses] { body } while (cond);`: (1) body; (2) invariant
+      check; (3) evaluate `cond` — false: the loop ends; back to (1).
+      A `continue` goes to (2); a `break` ends the loop. **There is no
+      invariant check before the first execution of the body**: the
+      first body must establish the invariant from the loop's entry
+      state, and because the body runs before anything is checked, the
+      entry state alone must make that first execution safe.
+    - In every form, the invariant check is immediately followed by
+      the condition evaluation, with nothing in between, and the
+      `decreases` measure is taken at that same point: it must be
+      non-negative there, and strictly smaller each time than the time
+      before.
+    ```postulate
+    function count_down(start: uint8) : uint8
+        [ requires: start > 0; ensures: result == 0; ] {
+      mut n : uint8 := start;
+
+      do [ invariant: true; decreases: n; ] {
+        n :- 1;
+      } while (n > 0);
+      return n;
+    }
+    ```
+    `requires: start > 0` is exactly what sets `do` apart: the body
+    runs before the first check, so the entry condition has to
+    guarantee that the first `n :- 1` doesn't wrap.
+  - **`foreach` — partly decided 2026-10-28:**
+    ```ebnf
+    foreach_stmt ::= "foreach" "(" (identifier ",")? identifier "in" iterable ")" loop_block block
+    ```
+    The index and element are variables declared at the top of the
+    function; the header only assigns to them, as with `for`. For an
+    array, the execution order is: (1) `i := 0`, once; (2) invariant
+    check; (3) `i < lengthof(arr)` — false: the loop ends; (4) `x :=
+    arr[i]`; (5) body; (6) `i :+ 1` (after a `continue` too, not after
+    a `break`); back to (2). It is a mechanical rewrite into a `for`
+    whose body starts with the element assignment, the same kind of
+    rewrite as `_/` → `**`, so it inherits `for`'s `continue`/step
+    semantics exactly.
+    - **The reference must state prominently** (the user's request)
+      that **a `foreach` invariant should talk about the index and the
+      iterated array, not the element variable**: at the invariant
+      check — step (2) — the element variable still holds the
+      *previous* element, or nothing at all before the first
+      iteration, because it is only bound at step (4).
+    - **`decreases` is implicit for `foreach`** — the one, justified
+      exception to §7.1's explicit-clause rule. The measure is fixed by
+      the construct, not chosen by the programmer: the length can't
+      change and the body can't touch the loop's position, so an
+      explicit `decreases` could only ever be `lengthof(arr) - i`, and
+      anything else would simply be wrong. The `invariant` stays
+      mandatory. Consequently (decided 2026-10-28) a `foreach` clause
+      block may contain **neither `decreases` nor `endless;`** — a
+      compile error, since the measure is fixed and the loop always
+      terminates.
+    - **The body may change neither the index nor the element variable**
+      (decided 2026-10-28, the user's call; it replaces an earlier draft
+      that let the body assign the by-value element). The loop owns
+      both. Postulate has no block scopes, so the variables don't
+      become new bindings for the body, but within the body they must
+      behave exactly like `const` bindings: never an assignment target
+      (`:=`, any compound assignment, `++`/`--`), field and element
+      paths included (`x.f := ...` is an error too), and so never the
+      index or element variable of a nested loop either, since that
+      loop's header would assign them. As with any `const` pointer,
+      writing *through* `p` in the by-reference form stays allowed
+      (`*p := v`, `p.pos :+ ...`); only reseating `p` is an error, and
+      `*const T` forbids the writes as well. The indirect paths are
+      closed too (decided 2026-10-28): within the body they can't be
+      passed as a `ref` argument, and `&` applied to them — or to a
+      field or element path of them — yields `*const T` instead of
+      `*T` (for `p : *T`, `&p` is `*const *T`: `p` can't be reseated
+      through it, but the element can still be written). After the loop
+      they are ordinary `mut` variables again.
+    - **Live reads, never a snapshot**: if the body changes a later
+      element, a later iteration sees the new value. A snapshot would be
+      a hidden copy of the whole array.
+    - **Cost to state in the reference** (per the cost-transparency
+      rule): in the by-value form, every iteration copies one whole
+      element into the element variable.
+    - **The index's type** can be any integer type that can hold
+      `lengthof(arr)` — its value after a normal exit — checked at
+      compile time, since `N` is a compile-time constant. After a
+      `break`, the index holds the position of the iteration that broke
+      out.
+    - **What can be iterated, for now: arrays only — but not only
+      array-typed lvalues** (decided 2026-10-28). In the by-value form,
+      the iterated thing may also be an array-valued expression that is
+      not an lvalue — a function's return value, or an array literal.
+      Such an expression is evaluated **once**, at the start of the
+      loop, into a hidden temporary that the loop then reads from, and
+      that ceases to exist when the loop ends. A pointer plus a length
+      stays a job for `for`. Dynamically sized arrays don't exist yet;
+      `std` will declare them, and a later language version will make
+      them iterable (which needs an iteration protocol, and so
+      something like type classes first). An example of the shape
+      `foreach (i, x in range(0, 5))` in the discussion stood for such
+      a future `std` function returning a dynamic array, *not* for a
+      built-in range construct; none is planned.
+    - **By-reference form, decided 2026-10-28**: `foreach (i, ref p in
+      arr)`, where `p` is declared at the top of the function as `*T`
+      or `*const T` (`T` being the element type). Step (4) becomes `p
+      := &arr[i]` instead of copying the element — no per-iteration
+      copy, one address computation. Two semantic checks, nothing else
+      new: `p`'s declared type must be `*T`/`*const T`, and the
+      iterated array **must be an lvalue**. The lvalue requirement
+      matters for the same reason a `ref` argument must be one: on a
+      temporary, writes through `p` would silently vanish when the
+      temporary goes away (exactly item 06's bug class), and `p` —
+      still visible after the loop — would dangle. It composes with
+      existing features: `.` auto-dereferences, so `p.pos` reads like a
+      value; and `*const T` gives copy-free, read-only iteration, with
+      any write through `p` a compile error.
+      ```postulate
+      struct Particle { pos: float64; vel: float64; }
+
+      function step_all(ref ps: Particle[64], dt: float64) : void
+          [ requires: true; ensures: true; ] {
+        mut i : uint32;
+        mut p : *Particle;
+
+        foreach (i, ref p in ps) [ invariant: i <= 64; ] {
+          p.pos :+ p.vel * dt;
+        }
+      }
+      ```
+      Unlike a `ref` *parameter* (a non-pointer alias used as a `T`),
+      `p` here is a real `*T`: `*p := v` writes through it, and `p := v`
+      with a `T` value is a type error. In both places `ref` means "no
+      copy, refer to the original storage", which is why reusing the
+      keyword was judged acceptable.
+    - **The index is mandatory — no index-less form** (decided
+      2026-10-28): the loop always has a position variable for its
+      invariant, and its implicit measure, to refer to.
+    - **`in` is a fully reserved keyword**, not a contextual one (the
+      user's call): it only has meaning in a `foreach` header, but a
+      variable named `in` would be unusable there, so it's taken away
+      from identifiers entirely rather than made position-dependent.
+    - **Zero-length arrays are a compile error** (decided 2026-10-28,
+      the user's call). Neither reference had said whether `T[0]`
+      exists; it now doesn't, anywhere in the language, not just in
+      `foreach`. It has no use without C's flexible-array-member tricks,
+      and it was the only case in which a `foreach` would leave its
+      element variable unassigned.
+    - **What the index and the element variable hold after the loop —
+      decided 2026-10-28.** It follows from the execution order above;
+      with `N = lengthof(arr)`, always `N >= 1`:
+
+      | How the loop ends | index | by-value element | `ref p` |
+      |---|---|---|---|
+      | normally (step 3 false) | `N` | the copy bound in the last iteration | `&arr[N-1]` |
+      | `break` in iteration `k` | `k` | the copy bound in iteration `k` | `&arr[k]` |
+      | `continue` in the last iteration | as normally | as normally | as normally |
+      | `return` from the body | the function ends; nothing to observe | | |
+
+      Since the body can change neither variable, this table has no
+      exceptions. Consequences worth stating in the reference:
+      - **Flag-free search idiom**: after the loop, "found" is exactly
+        `i < lengthof(arr)`. The test must be on the index, never on
+        the element: after a normal exit the element holds the last
+        element, not "nothing."
+      - **The by-value element is a snapshot taken at binding time**: a
+        later write to `arr[k]` within the same iteration doesn't show
+        in it, while `*p` always reads the current value. For a
+        non-lvalue iterable (the hidden temporary), the copy stays
+        valid after the loop; a pointer into the temporary would
+        dangle, which is the reason the by-reference form requires an
+        lvalue.
+      - **Implicit invariant**: because nothing but the loop changes
+        the index, the construct itself guarantees `0 <= i && i <=
+        lengthof(arr)` at every step-(2) check, and the verifier adds it
+        to the programmer's invariant automatically (which stays
+        mandatory — `invariant: true;` if there is nothing to add). The
+        verifier then knows `i == lengthof(arr)` after a normal exit and
+        `i < lengthof(arr)` after a `break`.
+      - **Definite assignment** (item 09): the index is always assigned
+        by step (1), and with `N >= 1` the element variable is always
+        assigned by the first step (4), so both count as definitely
+        assigned after any `foreach`.
+    - **Can the element pointer be freed after the loop? No** (the
+      user's question, answered 2026-10-28: `p` still points to a live
+      element afterwards, so could freeing through it cause a double
+      free?). Under `v1.3.5`'s design the freeing wrapper accepts only
+      `own *T`, `p`'s declared type is checked to be `*T`/`*const T`,
+      and `&arr[i]` is always a plain `*T`. After the loop `p` is an
+      observer exactly like any `&arr[k]`: if the array lives in a heap
+      allocation and its owner frees it, a later `*p` is caught by the
+      address-keyed ghost map. The question did expose two real holes,
+      both closed the same day: casts that could forge ownership (the
+      new cast rule in `v1.3.5`'s §6 entry), and the element copy
+      duplicating ownership (next bullet).
+    - **No `foreach` over an array whose element type is, or contains,
+      `own *T`** (decided 2026-10-28, the user's call) — a compile
+      error in both forms; "contains" means through struct fields or
+      nested arrays, at any depth. The by-value step (4) would copy an
+      owning handle, leaving two (a double free waiting to happen); for
+      a non-lvalue iterable, the hidden temporary's handles would never
+      be consumed (a leak); and in the by-reference form, reading `*p`
+      or `p.f` would copy the handle out through an observer — the same
+      duplication. **Narrowed 2026-10-29**, by the principle the user
+      set for owning arrays in `v1.3.5`'s §6 entry (ban only the
+      operations that duplicate ownership): the **by-value form stays
+      banned** on owning element types, since step (4) is exactly such
+      a copy; the **by-reference form is allowed**, because binding `p
+      := &arr[i]` copies nothing. In its body, reading `*p` by value is
+      banned like any other by-value read of an owner, and an element
+      is taken out with `exchange(ref *p, null)`.
+- **`const` bindings: indirect writes closed — decided 2026-10-28.**
+  The v0 rule ("a `const` identifier is never an assignment target")
+  left the address-of path open: `*(&c) := v` modified a `const`. Now
+  `&` applied to a `const` binding, or to any field or element path of
+  one, yields `*const T`, so `*(&c) := v` is a write through a `*const
+  T` and therefore a compile error. This is the same rule the `foreach`
+  loop variables follow inside the body.
+  - **Read-only by-reference parameters: `ref const`** (decided
+    2026-10-28 — the user asked for a way to pass a `const` by
+    reference, for observation only). Written at both ends, like
+    `ref`: `function area(ref const r : Rect) : uint64 ...` and
+    `area(ref const box)`. §5.3a makes the call-site marker mandatory so
+    that a call shows whether it can mutate the caller's state; `ref
+    const` keeps that promise, it just says "it can't". The grammar:
+    `param ::= ("ref" "const"?)? identifier ":" type`, and the same at
+    the call site.
+    - Inside the callee, the parameter follows the three `const` rules:
+      never an assignment target (fields and elements included), never
+      passed on as a writable `ref` (only as `ref const`), and `&`
+      applied to it yields `*const T`.
+    - The argument may be any lvalue, `const` or `mut`. A `const`
+      binding can only be passed as `ref const`; passing it as a
+      writable `ref` is a compile error.
+    - **`pure` functions may take `ref const` parameters.** §5.3a bans
+      `ref` from `pure` functions because a `ref` lets the callee write
+      caller state; a `ref const` can't, so the reason doesn't apply.
+      This lets contracts call `pure` functions on large structs
+      without copying them.
+    - **Limit to state in the reference**: `ref` parameters have no
+      aliasing enforcement (the existing, tracked `ref`-aliasing gap).
+      For `f(ref const a, ref a)`, the callee sees `a` change through the
+      other name. `ref const` means "this callee doesn't write through
+      this name", not "the value doesn't change during the call" — the
+      same as C++'s `const&`.
+  - **`*T` narrows implicitly to `*const T`** (decided 2026-10-28,
+    filling a gap: nothing had said whether a `*T` may be used where a
+    `*const T` is expected — needed, for example, to pass `&x` to a
+    `*const T` parameter). Allowed wherever a `*const T` is expected,
+    without `as`, because it only takes a permission away. The other
+    direction, `*const T` to `*T`, needs a cast and is a separate
+    question; nothing decided here allows it.
+- **Queued design topics, in the user's order** (2026-10-28):
+  1. **System calls, thoroughly** — the next topic after the loops
+     (started 2026-10-28). **Goals fixed by the user before any
+     decision (2026-10-29)**: (a) platform independence with *any*
+     syscall callable — Linux and Windows as the reference pair,
+     SophonOS later; (b) the platform kernel isn't verified, so a trust
+     gap always remains — minimize it, and keep room for SophonOS's
+     verified kernel to slot in later and give full verification;
+     (c) therefore trust is marked **per `extern`, not per file** (this
+     overrides a file-level `@trusted;` marker proposed the day
+     before). Survey of how other languages and verifiers handle this:
+     `docs/field_notes_syscalls.html` (2026-10-29).
+     Studied next: how C does it, with console output (`printf`)
+     traced through musl and the Windows UCRT (2026-10-29). Findings in
+     short: C has no syscalls or I/O in the language, and freestanding C
+     gets no `stdio` at all. libc layers formatting, then buffering,
+     then a short-write loop with error conversion, and only at the
+     bottom a non-standard escape hatch: musl's `__syscall3` inline asm
+     on Linux, a call into a system DLL (`WriteFile` → `NtWriteFile`) on
+     Windows. Everything above the escape hatch is ordinary code that a
+     verifier could check, given the escape hatch's contract.
+     **Decided 2026-10-29**:
+     - **The language has no syscall construct.** Programs reach the
+       kernel only through `std`, the way C programs reach it only
+       through libc.
+     - **`std`'s bottom layer uses general inline asm** (the user's
+       call, chosen over a compiler intrinsic and over separately
+       assembled objects, because Fothi needs inline asm for bare-metal
+       code anyway). Only the groundwork is laid now, and inline asm is
+       allowed **in `std` only**; Fothi opens it up for bare-metal code.
+       Edsger already emits LLVM IR's `call ... asm sideeffect` for its
+       twelve hardcoded syscalls, so the lowering side exists; once this
+       lands, those twelve move out of `Codegen.ptl` into `std` as
+       ordinary functions with asm bodies. Version slot not assigned
+       yet.
+       - **This reverses a Stage 0 decision**:
+         `postulate_stage0_spec.md` §5 chose "`extern function` with a
+         fixed whitelist, not a `syscall()` primitive or an `asm`
+         block", because an asm block is opaque to formal analysis. That
+         concern is answered if callers never see the asm, only a
+         contract. The user's own account of the Stage 0 call
+         (2026-10-29): nothing needed the construct then, so banning it
+         outright was the safer choice, not a judgement that it must
+         never exist. **Decided 2026-10-29 (proposed, accepted by the
+         user)**: an asm block may appear only in the body of a function
+         whose contract is trusted rather than proven. The function, not the asm block,
+         is then the unit that carries the per-`extern` trust marker
+         (goal (c) above), and the verifier treats its body like an
+         `extern`'s.
+       - **Windows keeps the second lowering kind**: its `std` reaches
+         the kernel through DLL calls (`extern`, C ABI, `v1.4.1`), not
+         asm, because its syscall numbers change between builds.
+       - Open: how the compiler recognizes `std` for the restriction (a
+         reserved namespace, or a compiler flag); the asm syntax
+         (operands, register constraints, clobbers); and how goal (a),
+         *any* syscall callable, is met when user code can't write asm.
+         For example, `std` could expose every syscall through generated
+         declarations.
+     - **Streams are resources, and resources are a general convention**
+       (the user's call, scope confirmed the same day: *everything* that
+       can be released, not only streams): anything that must be released (a buffered
+       stream, a Linux fd, a Windows `HANDLE`, a socket, and `own *T`
+       memory already) follows the same linear-consumption rules as
+       `own *T` (`v1.3.5` §6, "Copying a value that contains an `own
+       *T`"). Every by-value use is a move, there is no implicit
+       destructor, and at scope end the resource must be consumed
+       (closed) or proven empty. Consequences:
+       - **No hidden exit-time flush in the runtime.** C's `exit()`
+         flushes every stdio buffer behind the program's back; Postulate
+         flushes a stream when the program closes it, and a stream never
+         closed is a verification error, not lost output.
+       - Closing can fail (a final flush hits a full disk), so the
+         closing function reports an error; this feeds topic 2.
+       - Zero runtime cost: the rules are checked statically, exactly as
+         for `own *T`.
+       - Open: how a resource type is declared (the syntax), how a
+         program receives the standard streams that exist before it
+         starts (for example as parameters of `main`, or from a `std`
+         call that may only succeed once), and observing a resource
+         without consuming it (`ref` / `ref const` look sufficient).
+     It also carries the questions left open on the allocator side of
+     `own *T`: how raw memory becomes an `own *T` (the `std` wrapper on
+     `sys_mmap`, and a kernel's own allocator written in Postulate), and
+     where a dynamically sized allocation's length comes from when it
+     is freed.
+  2. **Error handling — a `try`/`catch`-like mechanism** (the user's
+     new idea). Not yet discussed.
+  3. **Quantifiers (`forall`/`exists`) in the contract language** — a
+     design step of its own (the user's call, 2026-10-29); its place in
+     this queue isn't fixed yet. It carries the commitment that
+     quantifiers must come in some Edsger version, and the unconfirmed
+     proposal that they ship no later than `v1.3.5` so that owning
+     arrays never exist without them (`v1.3.5` §6, "Copying a value
+     that contains an `own *T`").
+  4. **Variadic functions (varargs)** — the user's proposal
+     (2026-10-29), to be discussed as a step of its own. Motivation: a
+     typed replacement for `printf`. Background from the C study:
+     C's `va_list` carries no types, so a mismatched format string is
+     undefined behaviour that only convention catches (GCC's `format`
+     attribute, MSVC's `_Printf_format_string_`), and Frama-C verifies
+     such calls only by generating a separate non-variadic prototype
+     and specification per call site, for literal format strings only.
+     Whatever Postulate adopts has to be type-checked and
+     contract-checkable per call.
+
 
 ## Beyond this plan
 

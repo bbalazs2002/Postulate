@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Syscall Field Notes</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+:root{
+  --bg:#EEF0E9;
+  --surface:#FBFBF8;
+  --surface-2:#F1F2EB;
+  --ink:#1C1F1B;
+  --muted:#5C6A62;
+  --muted-2:#7C887F;
+  --rule:#D6D9CD;
+  --accent:#AD4E1B;
+  --accent-ink:#FBFBF8;
+  --accent-soft:#F0DCC9;
+  --lang-c:#4E738F;
+  --lang-cpp:#3A6482;
+  --lang-go:#2E8272;
+  --lang-rust:#A8481A;
+  --lang-managed:#77598F;
+  --code-bg:#26271F;
+  --code-ink:#E9E6D8;
+  --shadow: 0 1px 2px rgba(28,31,27,0.06), 0 6px 20px rgba(28,31,27,0.05);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15170F;
+    --surface:#1C1F17;
+    --surface-2:#22261B;
+    --ink:#EDEEE4;
+    --muted:#A7AF9E;
+    --muted-2:#8A9284;
+    --rule:#33372B;
+    --accent:#E58A4F;
+    --accent-ink:#1C1F17;
+    --accent-soft:#3A2A1B;
+    --lang-c:#8FB6D6;
+    --lang-cpp:#7FAAD0;
+    --lang-go:#6FC3AD;
+    --lang-rust:#E58A4F;
+    --lang-managed:#C1A2DE;
+    --code-bg:#0F100B;
+    --code-ink:#E9E6D8;
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.35);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15170F;
+  --surface:#1C1F17;
+  --surface-2:#22261B;
+  --ink:#EDEEE4;
+  --muted:#A7AF9E;
+  --muted-2:#8A9284;
+  --rule:#33372B;
+  --accent:#E58A4F;
+  --accent-ink:#1C1F17;
+  --accent-soft:#3A2A1B;
+  --lang-c:#8FB6D6;
+  --lang-cpp:#7FAAD0;
+  --lang-go:#6FC3AD;
+  --lang-rust:#E58A4F;
+  --lang-managed:#C1A2DE;
+  --code-bg:#0F100B;
+  --code-ink:#E9E6D8;
+  --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.35);
+}
+
+*{box-sizing:border-box;}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:'IBM Plex Sans', system-ui, sans-serif;
+  font-size:16px;
+  line-height:1.6;
+}
+h1,h2,h3,.display{
+  font-family:'Fraunces', Georgia, serif;
+  text-wrap:balance;
+  font-weight:600;
+  letter-spacing:-0.01em;
+}
+code, pre, .mono{
+  font-family:'IBM Plex Mono', ui-monospace, monospace;
+}
+a{ color:var(--accent); text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset:2px; }
+a:hover{ text-decoration-thickness:2px; }
+
+.skip{position:absolute;left:-9999px;}
+
+.shell{
+  max-width:1180px;
+  margin:0 auto;
+  padding:0 clamp(16px,4vw,48px) 96px;
+}
+
+/* ---------- Masthead ---------- */
+header.masthead{
+  padding:clamp(40px,7vw,76px) 0 40px;
+  border-bottom:1px solid var(--rule);
+  display:flex;
+  flex-direction:column;
+  gap:22px;
+}
+.eyebrow{
+  font-family:'IBM Plex Mono', monospace;
+  font-size:12.5px;
+  letter-spacing:0.14em;
+  text-transform:uppercase;
+  color:var(--accent);
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.eyebrow::before{
+  content:"";
+  width:22px;height:1px;
+  background:var(--accent);
+  display:inline-block;
+}
+h1.title{
+  font-size:clamp(2.1rem, 4.4vw, 3.4rem);
+  line-height:1.05;
+  margin:0;
+  max-width:16ch;
+}
+.dek{
+  font-size:clamp(1.02rem,1.6vw,1.18rem);
+  color:var(--muted);
+  max-width:62ch;
+  margin:0;
+}
+.dek strong{ color:var(--ink); font-weight:600; }
+
+.methodology{
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  margin-top:6px;
+}
+.chip{
+  font-family:'IBM Plex Mono', monospace;
+  font-size:12px;
+  padding:5px 10px;
+  border-radius:99px;
+  border:1px solid var(--rule);
+  background:var(--surface);
+  color:var(--muted);
+  white-space:nowrap;
+}
+
+/* ---------- Layout: sidebar + content ---------- */
+.layout{
+  display:grid;
+  grid-template-columns: 210px minmax(0,1fr);
+  gap:clamp(24px,4vw,56px);
+  margin-top:40px;
+  align-items:start;
+}
+@media (max-width: 880px){
+  .layout{ grid-template-columns: 1fr; }
+}
+
+nav.toc{
+  position:sticky;
+  top:24px;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  padding-bottom: 12px;
+}
+@media (max-width: 880px){
+  nav.toc{
+    position:static;
+    flex-direction:row;
+    overflow-x:auto;
+    gap:8px;
+    padding-bottom:10px;
+    border-bottom:1px solid var(--rule);
+    margin-bottom:8px;
+  }
+}
+nav.toc a{
+  font-size:13.5px;
+  color:var(--muted);
+  text-decoration:none;
+  padding:7px 10px;
+  border-radius:8px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  white-space:nowrap;
+}
+nav.toc a:hover{ background:var(--surface-2); color:var(--ink); }
+nav.toc .dot{ width:8px;height:8px;border-radius:50%; flex:none; }
+nav.toc .dot.priorities{ background:var(--accent); }
+nav.toc .dot.c{ background:var(--lang-c); }
+nav.toc .dot.cpp{ background:var(--lang-cpp); }
+nav.toc .dot.go{ background:var(--lang-go); }
+nav.toc .dot.rust{ background:var(--lang-rust); }
+nav.toc .dot.managed{ background:var(--lang-managed); }
+
+main{ min-width:0; }
+
+section.block{ margin-top:8px; padding-top:56px; scroll-margin-top:20px; }
+section.block:first-child{ padding-top:8px; }
+
+.section-head{
+  display:flex;
+  align-items:baseline;
+  gap:14px;
+  flex-wrap:wrap;
+  margin-bottom:8px;
+}
+.section-head h2{
+  font-size:clamp(1.5rem,2.6vw,2rem);
+  margin:0;
+}
+.lang-tag{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:12px;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  padding:3px 9px;
+  border-radius:6px;
+  color:var(--accent-ink);
+  font-weight:600;
+}
+.section-intro{ color:var(--muted); max-width:74ch; margin:6px 0 28px; }
+
+/* ---------- Priority board ---------- */
+.priority-grid{
+  display:grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px,1fr));
+  gap:14px;
+  margin-top:24px;
+}
+.pcard{
+  background:var(--surface);
+  border:1px solid var(--rule);
+  border-radius:12px;
+  padding:18px 18px 16px;
+  box-shadow:var(--shadow);
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.pcard .rank{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:12px;
+  color:var(--accent);
+  font-weight:600;
+}
+.pcard h3{
+  font-size:1.05rem;
+  margin:0;
+  line-height:1.3;
+}
+.pcard p{ margin:0; color:var(--muted); font-size:14.5px; }
+.pcard .langs{
+  display:flex;
+  gap:6px;
+  flex-wrap:wrap;
+  margin-top:4px;
+}
+.taglet{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:10.5px;
+  letter-spacing:0.04em;
+  padding:2px 7px;
+  border-radius:5px;
+  color:var(--accent-ink);
+  font-weight:600;
+}
+.taglet.c{ background:var(--lang-c); }
+.taglet.cpp{ background:var(--lang-cpp); }
+.taglet.go{ background:var(--lang-go); }
+.taglet.rust{ background:var(--lang-rust); }
+.taglet.managed{ background:var(--lang-managed); }
+
+.pcard.decided{ border-left:4px solid var(--lang-go); }
+.pcard .decision{
+  display:flex;
+  gap:8px;
+  align-items:flex-start;
+  margin-top:2px;
+  padding-top:10px;
+  border-top:1px dashed var(--rule);
+}
+.pcard .decision .vlabel{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:11px;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  color:var(--lang-go);
+  flex:none;
+  padding-top:2px;
+  font-weight:600;
+}
+.pcard .decision p{ font-size:14.5px; color:var(--ink); margin:0; }
+
+/* ---------- Finding cards ---------- */
+.findings{ display:flex; flex-direction:column; gap:16px; }
+.finding{
+  background:var(--surface);
+  border:1px solid var(--rule);
+  border-left:4px solid var(--accent-c, var(--muted));
+  border-radius:10px;
+  padding:18px 22px 20px;
+  box-shadow:var(--shadow);
+}
+.finding h3{
+  font-size:1.12rem;
+  margin:0 0 8px;
+  display:flex;
+  align-items:baseline;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.finding p{ margin:0 0 10px; color:var(--ink); }
+.finding p.desc{ color:var(--ink); }
+.finding pre{
+  background:var(--code-bg);
+  color:var(--code-ink);
+  padding:12px 14px;
+  border-radius:8px;
+  overflow-x:auto;
+  font-size:13px;
+  line-height:1.55;
+  margin:10px 0;
+}
+.finding .verdict{
+  display:flex;
+  gap:8px;
+  align-items:flex-start;
+  margin-top:10px;
+  padding-top:10px;
+  border-top:1px dashed var(--rule);
+}
+.finding .verdict .vlabel{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:11px;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  color:var(--muted-2);
+  flex:none;
+  padding-top:2px;
+}
+.finding .verdict p{ font-size:14.5px; color:var(--muted); margin:0; }
+.finding .verdict.hot p{ color:var(--ink); font-weight:500; }
+.src{ font-size:12.5px; color:var(--muted-2); margin-top:10px; }
+.src a{ color:var(--muted-2); }
+
+.finding.c{ --accent-c: var(--lang-c); }
+.finding.cpp{ --accent-c: var(--lang-cpp); }
+.finding.go{ --accent-c: var(--lang-go); }
+.finding.rust{ --accent-c: var(--lang-rust); }
+.finding.managed{ --accent-c: var(--lang-managed); }
+.finding.skip{ opacity:0.72; }
+.finding.skip pre{ display:none; }
+
+footer.colophon{
+  margin-top:72px;
+  padding-top:24px;
+  border-top:1px solid var(--rule);
+  color:var(--muted-2);
+  font-size:13.5px;
+  display:flex;
+  justify-content:space-between;
+  gap:16px;
+  flex-wrap:wrap;
+}
+
+/* ---------- Syscall field notes additions ---------- */
+:root{ --lang-kernel:#8A6D1F; }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --lang-kernel:#D9B45A; }
+}
+:root[data-theme="dark"]{ --lang-kernel:#D9B45A; }
+
+nav.toc .dot.platform{ background:var(--lang-cpp); }
+nav.toc .dot.kernel{ background:var(--lang-kernel); }
+.taglet.platform{ background:var(--lang-cpp); }
+.taglet.verif{ background:var(--lang-managed); }
+.taglet.kernel{ background:var(--lang-kernel); }
+.finding.platform{ --accent-c: var(--lang-cpp); }
+.finding.verif{ --accent-c: var(--lang-managed); }
+.finding.kernel{ --accent-c: var(--lang-kernel); }
+
+.pcard .proposal{
+  display:flex;
+  gap:8px;
+  align-items:flex-start;
+  margin-top:2px;
+  padding-top:10px;
+  border-top:1px dashed var(--rule);
+}
+.pcard .proposal .vlabel{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:11px;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  color:var(--accent);
+  flex:none;
+  padding-top:2px;
+  font-weight:600;
+}
+.pcard .proposal p{ font-size:14.5px; color:var(--ink); margin:0; }
+.pcard.gap{ border-left:4px solid var(--accent); }
+
+.goals{
+  background:var(--surface);
+  border:1px solid var(--rule);
+  border-radius:12px;
+  padding:16px 20px;
+  box-shadow:var(--shadow);
+  margin-top:4px;
+}
+.goals h3{ margin:0 0 6px; font-size:1.05rem; }
+.goals ol{ margin:0; padding-left:20px; color:var(--muted); }
+.goals li{ margin:4px 0; }
+.goals li strong{ color:var(--ink); }
+
+.table-wrap{ overflow-x:auto; margin:18px 0 6px; }
+table.matrix{
+  border-collapse:collapse;
+  width:100%;
+  min-width:640px;
+  font-size:14px;
+  background:var(--surface);
+  border:1px solid var(--rule);
+  border-radius:10px;
+}
+table.matrix th, table.matrix td{
+  text-align:left;
+  vertical-align:top;
+  padding:9px 12px;
+  border-bottom:1px solid var(--rule);
+}
+table.matrix th{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:11.5px;
+  letter-spacing:0.05em;
+  text-transform:uppercase;
+  color:var(--muted);
+  background:var(--surface-2);
+}
+table.matrix tr:last-child td{ border-bottom:none; }
+table.matrix td:first-child{ font-weight:600; white-space:nowrap; }
+</style>
+</head>
+<body>
+
+<a class="skip" href="#main-content">Skip to content</a>
+
+<div class="shell">
+
+  <header class="masthead">
+    <span class="eyebrow">Postulate &middot; syscall design input</span>
+    <h1 class="title">How systems languages reach the OS &mdash; and how verifiers trust it</h1>
+    <p class="dek">A survey of how <strong>C, C++, Rust, Go and Zig</strong> make system calls on <strong>Linux, Windows, macOS and OpenBSD</strong>, and of the conventions that verification tools (<strong>Frama-C, SPARK, Dafny, Verus, Why3, CompCert, CakeML, IronFleet</strong>) and verified kernels (<strong>seL4, Hyperkernel</strong>) use for code they cannot verify &mdash; read against Postulate's own syscall goals, before any syscall decision is made.</p>
+    <div class="methodology">
+      <span class="chip">5 languages</span>
+      <span class="chip">4 platforms</span>
+      <span class="chip">8 verification tools</span>
+      <span class="chip">2 verified kernels</span>
+      <span class="chip">2026-10-29</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="toc" aria-label="Sections">
+      <a href="#priorities"><span class="dot priorities"></span>Takeaways for Postulate</a>
+      <a href="#platforms"><span class="dot platform"></span>Platforms</a>
+      <a href="#lang-c"><span class="dot c"></span>C / C++</a>
+      <a href="#lang-rust"><span class="dot rust"></span>Rust</a>
+      <a href="#lang-go"><span class="dot go"></span>Go &amp; Zig</a>
+      <a href="#verif"><span class="dot managed"></span>Verification tools</a>
+      <a href="#kernels"><span class="dot kernel"></span>Verified kernels</a>
+    </nav>
+
+    <main id="main-content">
+
+      <!-- ============ PRIORITIES ============ -->
+      <section class="block" id="priorities">
+        <div class="section-head">
+          <h2>Takeaways for Postulate</h2>
+        </div>
+        <p class="section-intro">The goals the user set on 2026-10-29, before deciding anything, and the findings that bear on them most directly. Nothing on this board is decided yet: every card ends in a <em>proposal</em>, not a decision.</p>
+
+        <div class="goals">
+          <h3>The goals this survey was read against</h3>
+          <ol>
+            <li><strong>Platform-independent, and any syscall callable</strong> &mdash; Linux and Windows as the reference pair, SophonOS later.</li>
+            <li><strong>Minimize the unavoidable trust gap</strong> &mdash; a platform kernel isn't verified, so some gap always remains; keep it as small and as visible as possible.</li>
+            <li><strong>Leave room for full verification</strong> &mdash; SophonOS's verified kernel should be able to slot in later and close the gap.</li>
+            <li><strong>Trust is marked per <code>extern</code></strong>, not per file.</li>
+          </ol>
+        </div>
+
+        <div class="priority-grid">
+
+          <div class="pcard">
+            <span class="rank">01</span>
+            <h3>"A syscall" means two different things across platforms</h3>
+            <p>Linux promises a stable raw trap interface. Windows, macOS and OpenBSD don't: Windows renumbers its system services between builds, Apple supports only <code>libSystem</code>, and OpenBSD now enforces that system calls come from <code>libc</code> &mdash; Go had to switch on both macOS (1.11) and OpenBSD (1.16).</p>
+            <div class="langs"><span class="taglet platform">Platforms</span><span class="taglet go">Go</span></div>
+            <div class="proposal"><span class="vlabel">Proposal</span><p>An <code>extern</code> gets two lowering kinds: a <strong>raw trap</strong> (number plus the platform's register convention: Linux, SophonOS) and a <strong>system-library call</strong> (C ABI call into <code>kernel32</code>/<code>ntdll</code>, <code>libSystem</code>, <code>libc</code>). The second needs the C calling convention and dynamic linking, so it depends on <code>v1.4.1</code>, and its per-call cost (an import-table indirect call) must be itemized per the cost-transparency rule. A freestanding/kernel image only ever uses the first, so it still pays nothing.</p></div>
+          </div>
+
+          <div class="pcard">
+            <span class="rank">02</span>
+            <h3>Trust is attached to each declaration, everywhere it's done well</h3>
+            <p>Rust 1.82 marks extern blocks <code>unsafe</code> and lets each item be declared <code>safe</code>; Verus has <code>assume_specification</code> and <code>external_body</code> per function; Dafny trusts externally-defined methods one by one; SPARK switches verification off per subprogram body; Why3 axiomatizes each abstract <code>val</code>.</p>
+            <div class="langs"><span class="taglet rust">Rust</span><span class="taglet verif">Verification</span></div>
+            <div class="proposal"><span class="vlabel">Proposal</span><p>Confirms the user's per-<code>extern</code> requirement: every <code>extern</code> carries its own contract and its own trust marker. No precedent among these tools uses file- or module-level trust for foreign calls.</p></div>
+          </div>
+
+          <div class="pcard gap">
+            <span class="rank">03</span>
+            <h3>A missing contract must mean "worst case", never "nothing happens"</h3>
+            <p>Frama-C's long-standing default: a function with neither code nor contract may modify any heap location. Verus knows nothing about an external function until a specification is assumed for it.</p>
+            <div class="langs"><span class="taglet verif">Frama-C</span><span class="taglet verif">Verus</span></div>
+            <div class="proposal"><span class="vlabel">Proposal</span><p>This is the main gap-minimizing lever. An <code>extern</code> with no contract (or a generated one with only a type signature) is modeled as the worst case: it may write any memory reachable from its arguments, it invalidates every validity fact (<code>v1.3.5</code>'s ghost map, B-lite) for that memory, and it may end the process. That is sound, merely unusable in practice &mdash; so the trust gap exists <em>only</em> where a human wrote a contract that is wrong, which is exactly the part an audit can list.</p></div>
+          </div>
+
+          <div class="pcard">
+            <span class="rank">04</span>
+            <h3>The trusted surface is reported, not hidden</h3>
+            <p>Dafny 4's <code>dafny audit</code> lists every assumption a program makes: explicit <code>assume</code>s, externally-defined methods with postconditions, and code with verification disabled. Verus's own manual warns that an assumed specification "can easily be used to subvert Verus's guarantees."</p>
+            <div class="langs"><span class="taglet verif">Dafny</span><span class="taglet verif">Verus</span></div>
+            <div class="proposal"><span class="vlabel">Proposal</span><p>The compiler reports every trusted <code>extern</code> contract reachable from a program &mdash; the concrete form of "keep the gap visible", and the natural companion to §11 item 1's open question about whole-project proof coverage.</p></div>
+          </div>
+
+          <div class="pcard gap">
+            <span class="rank">05</span>
+            <h3>Extern contracts need a frame clause, which Postulate doesn't have</h3>
+            <p>Every tool that specifies <code>read()</code> says <em>which memory it writes</em>: Frama-C's <code>assigns</code> (the buffer range and <code>errno</code>), Dafny's <code>modifies</code>, SPARK's <code>Global</code>. Postulate's contract clauses are <code>requires</code>, <code>ensures</code>, <code>decreases</code> (plus the new <code>terminal</code>/<code>endless</code>) &mdash; nothing says what a call may change.</p>
+            <div class="langs"><span class="taglet verif">Frama-C</span><span class="taglet verif">SPARK</span><span class="taglet verif">Dafny</span></div>
+            <div class="proposal"><span class="vlabel">Proposal</span><p>An <code>extern</code> contract gains a write-set clause (name open, e.g. <code>writes:</code>) plus access to built-in validity predicates (e.g. <code>valid_range(p, n)</code>), usable in extern contracts only, since <code>v1.3.5</code> keeps validity out of ordinary hand-written contracts.</p></div>
+          </div>
+
+          <div class="pcard">
+            <span class="rank">06</span>
+            <h3>Errors are encoded per API, not per platform</h3>
+            <p>Linux returns <code>-errno</code> in the last 4095 values of the result register; libc turns that into <code>-1</code> plus <code>errno</code>. Win32 mixes <code>BOOL</code> plus <code>GetLastError()</code>, <code>NTSTATUS</code>, and two different "no handle" values, <code>NULL</code> and <code>INVALID_HANDLE_VALUE</code>, depending on the function's history.</p>
+            <div class="langs"><span class="taglet platform">Linux</span><span class="taglet platform">Windows</span><span class="taglet go">Zig</span></div>
+            <div class="proposal"><span class="vlabel">Proposal</span><p>Each <code>extern</code> describes its own error encoding in its contract. The raw layer returns the honest register value, and the conversion into a typed result happens once, above it &mdash; the input the <code>try</code>/<code>catch</code> design (next topic) will build on, as Zig's error sets do over its raw <code>usize</code> returns.</p></div>
+          </div>
+
+          <div class="pcard">
+            <span class="rank">07</span>
+            <h3>OS handles are resources with the same bug classes as memory</h3>
+            <p>Rust's I/O safety (RFC 3128, stable since 1.63) gives file descriptors owned and borrowed types &mdash; <code>OwnedFd</code> like <code>Box</code>, <code>BorrowedFd&lt;'a&gt;</code> like a reference &mdash; because double close and use-after-close are the descriptor versions of double free and use-after-free.</p>
+            <div class="langs"><span class="taglet rust">Rust</span></div>
+            <div class="proposal"><span class="vlabel">Proposal</span><p>A candidate extension of <code>v1.3.5</code>: the same linear-consumption rule for OS handles (a Linux fd, a Windows <code>HANDLE</code>) as for <code>own *T</code>, so closing is consumption and a stale handle is caught like a stale pointer.</p></div>
+          </div>
+
+          <div class="pcard">
+            <span class="rank">08</span>
+            <h3>At scale, bindings are generated &mdash; contracts are not</h3>
+            <p>Windows publishes its whole API as machine-readable metadata (<code>.winmd</code>) that projections such as C#/Win32 and the Rust crates are generated from; Linux keeps its syscall numbers in per-architecture tables; Go's <code>x/sys</code> generates its Unix bindings from those tables and the C headers with scripts.</p>
+            <div class="langs"><span class="taglet platform">Windows</span><span class="taglet platform">Linux</span><span class="taglet rust">Rust</span></div>
+            <div class="proposal"><span class="vlabel">Proposal</span><p>"Any syscall callable" is reached by generating type-correct declarations per platform, each with the worst-case default of card 03, and hand-writing real contracts only for the subset that matters. The gap grows only as fast as people write contracts.</p></div>
+          </div>
+
+          <div class="pcard">
+            <span class="rank">09</span>
+            <h3>A verified kernel turns syscall axioms into theorems</h3>
+            <p>seL4 proves its C implementation against an abstract specification in Isabelle/HOL, assuming the compiler, assembly, hardware and boot code. Its "kernel&ndash;userland gap" project exists because proofs about user programs still rest on assuming the kernel implements the syscalls they use &mdash; and aims to prove those Hoare triples over the abstract specification.</p>
+            <div class="langs"><span class="taglet kernel">seL4</span><span class="taglet kernel">Hyperkernel</span></div>
+            <div class="proposal"><span class="vlabel">Proposal</span><p>The trust marker on an <code>extern</code> names its <strong>basis</strong>: an axiom (Linux, Windows) or a contract proven by the kernel's own verification (SophonOS). Shagma would publish its syscall contracts as an interface with proofs, the same <code>.pto</code>/<code>.proof</code> shape <code>v1.4.2</code>/<code>v1.3.3</code> already plan, and user programs would import them as theorems &mdash; the per-<code>extern</code> marking is what lets the two kinds coexist.</p></div>
+          </div>
+
+          <div class="pcard">
+            <span class="rank">10</span>
+            <h3>Functional I/O specs model the outside world as ghost state</h3>
+            <p>CompCert describes a program's observable behavior as a trace of external-call events; CakeML verified <code>cat</code>, <code>sort</code>, <code>grep</code>, <code>diff</code> and <code>patch</code> against a low-level file I/O model; IronFleet keeps a ghost journal of every UDP packet sent and received. SPARK models external devices as abstract state with asynchronous readers and writers.</p>
+            <div class="langs"><span class="taglet verif">CompCert</span><span class="taglet verif">CakeML</span><span class="taglet verif">SPARK</span></div>
+            <div class="proposal"><span class="vlabel">Proposal</span><p>Not needed for memory safety, which cards 03&ndash;05 cover; needed later, to state what a program <em>does</em> with I/O ("writes exactly these bytes"). Keep extern contracts open to referring to a ghost "world" state later, without designing it now.</p></div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ============ PLATFORMS ============ -->
+      <section class="block" id="platforms">
+        <div class="section-head">
+          <h2>Platforms</h2>
+          <span class="lang-tag" style="background:var(--lang-cpp)">what each OS promises</span>
+        </div>
+        <p class="section-intro">The first question for "any syscall, on any platform" is what each operating system actually promises at its boundary. The answers differ in kind, not just in detail.</p>
+
+        <div class="table-wrap">
+          <table class="matrix">
+            <thead>
+              <tr><th>Platform</th><th>Stable interface</th><th>Raw trap allowed?</th><th>Error convention</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Linux</td><td>The syscall ABI itself; numbers differ per architecture</td><td>Yes &mdash; the supported interface</td><td><code>-errno</code> in <code>[-4095, -1]</code> (raw); <code>-1</code> + <code>errno</code> (libc)</td></tr>
+              <tr><td>Windows</td><td>Win32 DLLs (<code>kernel32</code>, ...); <code>ntdll</code>'s native API partly</td><td>No &mdash; numbers change between builds</td><td><code>BOOL</code> + <code>GetLastError()</code>, <code>NTSTATUS</code>, <code>NULL</code> or <code>INVALID_HANDLE_VALUE</code></td></tr>
+              <tr><td>macOS</td><td><code>libSystem.dylib</code></td><td>No &mdash; unsupported; Go moved off it in 1.11</td><td><code>-1</code> + <code>errno</code></td></tr>
+              <tr><td>OpenBSD</td><td><code>libc.so</code></td><td>No &mdash; enforced by the kernel since 6.7 / 7.5</td><td><code>-1</code> + <code>errno</code></td></tr>
+              <tr><td>SophonOS</td><td>To be designed (Shagma)</td><td>Its own choice &mdash; a verified spec could be the stable layer</td><td>To be designed</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="findings">
+
+          <div class="finding platform">
+            <h3>Linux: the syscall ABI is the stable contract</h3>
+            <p class="desc">The kernel's own ABI documentation sorts interfaces by stability and says most interfaces "like syscalls" are expected never to change. The numbers are per architecture (x86-64 and arm64 use different tables), and the raw return value encodes an error as <code>-errno</code> in its last 4095 values; libc's generic <code>syscall()</code> converts that to <code>-1</code> plus <code>errno</code>. The kernel even ships its own header-only minimal libc, <em>nolibc</em> (in-tree since 5.0, under <code>tools/include/nolibc</code> since 5.1), made only of macros and static definitions over raw syscalls.</p>
+            <pre>long r = syscall(SYS_write, fd, buf, n);   /* libc: -1 and errno on failure */
+/* the raw kernel value instead puts -errno in [-4095, -1] */</pre>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>The only reference platform where today's raw-trap lowering is legitimate. The per-architecture number table belongs to the platform declaration, not to the language.</p></div>
+            <p class="src">Sources: <a href="https://kernel.org/doc/Documentation/ABI/README">Linux Documentation/ABI/README</a> &middot; <a href="https://lwn.net/Articles/920158">LWN on nolibc</a> &middot; man 2 syscall</p>
+          </div>
+
+          <div class="finding platform">
+            <h3>Windows: system service numbers are not an interface</h3>
+            <p class="desc">Windows' system service numbers change between builds &mdash; one tool's documentation gives <code>NtCreateThreadEx</code> moving from <code>0xC6</code> (Windows 11 22H2) to <code>0xC7</code> (23H2), and a hardcoded wrong number calls the wrong kernel function. j00ru's tables track the numbers across every release since NT. A Wine developer put the official position plainly: on paper, applications aren't supposed to call syscalls directly at all. Direct syscalls on Windows are, in practice, mostly an EDR-evasion technique.</p>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>On Windows, "any syscall callable" has to mean "any documented system-library function callable" &mdash; a C ABI call into a DLL, never a raw trap.</p></div>
+            <p class="src">Sources: <a href="https://j00ru.vexillium.org/?p=2920">j00ru: Windows system call tables</a> &middot; <a href="https://www.mintlify.com/JoasASantos/SysWhispers4/advanced/syscall-table-updates">SysWhispers4 docs</a> &middot; <a href="https://mail.winehq.org/mailman3/hyperkitty/list/wine-devel@winehq.org/thread/RNDWRYDMZ6GVVOFXL4PZVIYLE25DEUOC">wine-devel thread</a></p>
+          </div>
+
+          <div class="finding platform">
+            <h3>Windows: two "no handle" values, chosen by history</h3>
+            <p class="desc">Raymond Chen: <code>CreateFile</code> returns <code>INVALID_HANDLE_VALUE</code> (<code>-1</code>) on failure for 16-bit compatibility, while functions with no 16-bit predecessor (<code>CreateThread</code>, <code>CreateMutex</code>) return <code>NULL</code>; for new functions "it was a bit of a toss-up". A 2023 follow-up describes the resulting bug: <code>INVALID_HANDLE_VALUE</code> equals the pseudohandle <code>GetCurrentProcess()</code> returns, so code that used it as a placeholder and passed it to <code>DuplicateHandle</code> could give another process full control of its own.</p>
+            <pre>HANDLE f = CreateFileW(...);   if (f == INVALID_HANDLE_VALUE) ...   /* -1 */
+HANDLE t = CreateThread(...);  if (t == NULL) ...                   /*  0 */</pre>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>The strongest single argument that the error encoding belongs in each declaration's contract, not in a per-platform rule.</p></div>
+            <p class="src">Sources: <a href="https://devblogs.microsoft.com/oldnewthing/20040302-00/?p=40443">Old New Thing, 2004</a> &middot; <a href="https://devblogs.microsoft.com/oldnewthing/20230914-00/?p=108766">Old New Thing, 2023</a></p>
+          </div>
+
+          <div class="finding platform">
+            <h3>macOS: only <code>libSystem</code> is supported</h3>
+            <p class="desc">Go 1.11 (2018) switched its runtime from calling the kernel directly to calling <code>libSystem</code>, "for binaries that are more compatible with future versions of macOS"; the <code>syscall</code> package still made direct calls at the time, which was fixed later.</p>
+            <div class="verdict"><span class="vlabel">For Postulate</span><p>Not a reference platform, but a third data point for the library-call lowering kind.</p></div>
+            <p class="src">Sources: <a href="https://go.dev/doc/go1.11">Go 1.11 release notes</a></p>
+          </div>
+
+          <div class="finding platform">
+            <h3>OpenBSD: the kernel enforces where syscalls come from</h3>
+            <p class="desc"><code>msyscall</code> (OpenBSD 6.7, 2019) limited system calls to four places: static binaries, the signal trampoline, <code>ld.so</code> and <code>libc.so</code>. <code>pinsyscalls</code> (OpenBSD 7.5) goes further: each syscall number is pinned to its exact entry offset in libc, and any other entry instruction attempting it gets <code>SIGABRT</code>. Go 1.16 moved openbsd/amd64 and arm64 onto libc, ahead of OpenBSD 6.9 requiring it for non-static binaries.</p>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>A raw trap can be not just unsupported but actively blocked. Static binaries are still allowed, so a statically linked Postulate program could keep the raw lowering there.</p></div>
+            <p class="src">Sources: <a href="https://man.openbsd.org/OpenBSD-7.3/msyscall">msyscall(2)</a> &middot; <a href="https://man.openbsd.org/OpenBSD-7.7/pinsyscalls.2">pinsyscalls(2)</a> &middot; <a href="https://lwn.net/Articles/959562">LWN</a> &middot; <a href="https://go.dev/doc/go1.16">Go 1.16 release notes</a></p>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ============ C / C++ ============ -->
+      <section class="block" id="lang-c">
+        <div class="section-head">
+          <h2>C / C++</h2>
+          <span class="lang-tag" style="background:var(--lang-c)">the libc model</span>
+        </div>
+        <p class="section-intro">Neither language has syscalls in the language itself: the C library is the boundary, and C++ inherits it unchanged. What matters here is what that boundary does and doesn't tell a verifier.</p>
+
+        <div class="findings">
+
+          <div class="finding c">
+            <h3>The prototype is the whole interface</h3>
+            <p class="desc">A libc declaration such as <code>ssize_t read(int fd, void *buf, size_t count);</code> carries types only. Nothing in it says that <code>buf</code> must hold <code>count</code> writable bytes, that only those bytes are written, or that the result is at most <code>count</code>. Everything a verifier needs has to come from a separate specification, which is why each C verifier ships its own (next section).</p>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>Today's <code>extern function</code> is exactly this: a typed prototype with no contract. That's the gap extern contract blocks (decided in principle on 2026-10-28) close.</p></div>
+            <p class="src">Source: POSIX <code>read()</code></p>
+          </div>
+
+          <div class="finding c">
+            <h3><code>errno</code> is hidden, thread-local output state</h3>
+            <p class="desc">libc reports failure as a sentinel return plus a write to <code>errno</code>, a thread-local global the prototype doesn't mention. A spec has to list it explicitly as written state: Frama-C's <code>read()</code> contract names <code>errno</code> in its <code>assigns</code> clause next to the buffer.</p>
+            <div class="verdict"><span class="vlabel">For Postulate</span><p>Postulate has no mutable global state, so it should never adopt an <code>errno</code>-style channel; the raw Linux return value already carries the error in-band, and a library-call lowering on Windows would read <code>GetLastError()</code> immediately and hand it back as a value.</p></div>
+            <p class="src">Source: <a href="https://frama-c.com/html/fc-discuss/2009-March/msg00002.html">frama-c-discuss, March 2009</a></p>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ============ RUST ============ -->
+      <section class="block" id="lang-rust">
+        <div class="section-head">
+          <h2>Rust</h2>
+          <span class="lang-tag" style="background:var(--lang-rust)">per-item trust, typed handles</span>
+        </div>
+        <p class="section-intro">Rust is the closest mainstream precedent for what Postulate wants: a safety boundary drawn per foreign item, and resource types layered over raw handles.</p>
+
+        <div class="findings">
+
+          <div class="finding rust">
+            <h3><code>unsafe extern</code> blocks with per-item <code>safe</code> (1.82; required in the 2024 edition)</h3>
+            <p class="desc">Since Rust 1.82 an extern block can be marked <code>unsafe</code>, stating that its author is responsible for the signatures being right, since a wrong one is undefined behavior. Inside it, each item is <code>unsafe</code> by default or explicitly <code>safe</code>, in which case it can be called without an <code>unsafe</code> block. From the 2024 edition on, the <code>unsafe</code> keyword on extern blocks is mandatory.</p>
+            <pre>unsafe extern "C" {
+    pub safe fn sqrt(x: f64) -&gt; f64;               // asserted safe to call
+    pub unsafe fn strlen(p: *const c_char) -&gt; usize;  // caller must uphold its rules
+}</pre>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>Two separate trust statements, both per item: "this declaration matches reality" and "calling it can't break safety". Postulate's per-<code>extern</code> marker could carry the same split, with a contract in place of Rust's bare <code>safe</code>.</p></div>
+            <p class="src">Sources: <a href="https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-extern.html">Rust edition guide: unsafe extern</a> &middot; <a href="https://doc.rust-lang.org/stable/reference/items/external-blocks.html">Rust reference: external blocks</a></p>
+          </div>
+
+          <div class="finding rust">
+            <h3>I/O safety: owned and borrowed file descriptors</h3>
+            <p class="desc">RFC 3128, stable since 1.63, adds <code>OwnedFd</code> (owns a descriptor and closes it when dropped) and <code>BorrowedFd&lt;'a&gt;</code> (access borrowed for a lifetime), with the RFC's own analogy: <code>OwnedFd</code> is to <code>Box</code>, <code>BorrowedFd</code> is to a reference, and <code>RawFd</code> is to a raw pointer. Both are <code>repr(transparent)</code>, so they cost nothing at the FFI boundary. The <code>rustix</code> crate builds "memory-safe and I/O-safe wrappers" to syscall-like APIs on top, with configurable backends.</p>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>A direct template for treating handles like <code>own *T</code>: owned handle, observing handle, raw integer &mdash; at zero runtime cost.</p></div>
+            <p class="src">Sources: <a href="https://www.ncameron.org/rfcs/3128.html">RFC 3128</a> &middot; <a href="https://doc.rust-lang.org/src/std/os/fd/owned.rs.html">std::os::fd source</a> &middot; <a href="https://docs.rs/rustix/latest/rustix/">rustix docs</a></p>
+          </div>
+
+          <div class="finding rust">
+            <h3>Windows bindings are generated from Microsoft's own metadata</h3>
+            <p class="desc">The win32metadata project describes the whole Win32 API surface in an ECMA-335 <code>.winmd</code> file "so that it can be projected to any language in an automated way"; C#/Win32 was the first projection and Rust's <code>windows</code> crates followed.</p>
+            <div class="verdict"><span class="vlabel">For Postulate</span><p>A ready-made, machine-readable source for generating Windows <code>extern</code> declarations, types and calling conventions included &mdash; though never their contracts.</p></div>
+            <p class="src">Source: <a href="https://blogs.windows.com/windowsdeveloper/2021/01/21/making-win32-apis-more-accessible-to-more-languages/">Windows Developer Blog, 2021</a></p>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ============ GO & ZIG ============ -->
+      <section class="block" id="lang-go">
+        <div class="section-head">
+          <h2>Go &amp; Zig</h2>
+          <span class="lang-tag" style="background:var(--lang-go)">no-libc runtimes</span>
+        </div>
+        <p class="section-intro">Both languages tried to avoid libc entirely, which makes them the most informative cases for where raw syscalls hold up and where they don't.</p>
+
+        <div class="findings">
+
+          <div class="finding go">
+            <h3>Go: raw syscalls where allowed, libc where required</h3>
+            <p class="desc">Go issues raw syscalls on Linux, but moved to <code>libSystem</code> on macOS (1.11) and to libc on OpenBSD (1.16 for amd64/arm64, 1.17 for 386/arm), each time to stay compatible with future OS releases.</p>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>The best real-world evidence that a portable systems language needs both lowering kinds, chosen per target, not per program.</p></div>
+            <p class="src">Sources: <a href="https://go.dev/doc/go1.11">Go 1.11</a> &middot; <a href="https://go.dev/doc/go1.16">Go 1.16</a> release notes</p>
+          </div>
+
+          <div class="finding go">
+            <h3>Zig: raw <code>usize</code> at the bottom, error sets one layer up</h3>
+            <p class="desc">On Linux, <code>std.os.linux</code> calls the kernel directly and returns the raw <code>usize</code>; without libc there is no <code>errno</code> at all, "because the syscall return code contains the error code". The POSIX layer above switches on the errno value and maps each meaningful one to a named error in an error set, sending the rest to <code>unexpectedErrno</code>, and its <code>write</code> notes the Linux limit of <code>0x7ffff000</code> bytes per call, since the last 4096 values of the signed return are error codes. When libc is linked, the libc implementation is used instead.</p>
+            <pre>const rc = std.os.linux.write(fd, buf.ptr, buf.len);  // raw: usize, error in-band
+const n = try std.posix.write(fd, buf);                // typed: error set + try</pre>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>Exactly the two-layer shape proposed on 2026-10-28 (honest raw value below, typed result above) &mdash; and the bridge to the <code>try</code>/<code>catch</code> topic.</p></div>
+            <p class="src">Sources: <a href="https://ziggit.dev/t/what-are-the-reasons-for-exposing-errno-in-std-os-linux-syscalls/2068">Ziggit discussion</a> &middot; Zig <code>lib/std/posix.zig</code></p>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ============ VERIFICATION TOOLS ============ -->
+      <section class="block" id="verif">
+        <div class="section-head">
+          <h2>Verification tools</h2>
+          <span class="lang-tag" style="background:var(--lang-managed)">trusting what can't be proven</span>
+        </div>
+        <p class="section-intro">The question the user asked directly: is there a verification convention for system calls that already works? There is no single standard, but every tool converges on the same three ingredients: a contract per foreign function, a worst-case default without one, and a way to list what was trusted.</p>
+
+        <div class="findings">
+
+          <div class="finding verif">
+            <h3>Frama-C / ACSL: a specified libc, with a worst-case default</h3>
+            <p class="desc">Frama-C ships ACSL specifications for libc functions under <code>share/libc</code>. Its <code>read()</code> contract requires the destination buffer to be valid for <code>count</code> bytes and names the buffer range and <code>errno</code> as the only written state; a 2022 rewrite split it into three disjoint, complete behaviors (<code>full_read</code>, <code>large_read_implementation_defined</code>, <code>partial_or_error</code>). Without code or contract, a function is treated as possibly modifying any heap location.</p>
+            <pre>/*@ requires \valid((char*)buf + (0 .. count-1));
+    assigns  ((char*)buf)[0 .. count-1], errno;
+    ensures  -1 &lt;= \result &lt;= count;            */   /* simplified shape */
+ssize_t read(int fd, void *buf, size_t count);</pre>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>The most direct existing model for what an extern contract has to say: validity of the memory touched, the write set, and the result range. It also shows that an honest spec of even <code>read()</code> took years to get right.</p></div>
+            <p class="src">Sources: <a href="https://git.frama-c.com/pub/frama-c/-/issues/538">Frama-C issue 538</a> &middot; <a href="https://git.frama-c.com/pub/frama-c/-/commit/48f052b29333a2c65ba16147b82a45cf81f22a90">"[Libc] improve spec of read"</a> &middot; <a href="https://frama-c.com/html/fc-discuss/2009-March/msg00002.html">frama-c-discuss, 2009</a></p>
+          </div>
+
+          <div class="finding verif">
+            <h3>SPARK: contracts trusted per subprogram, devices as external state</h3>
+            <p class="desc">A subprogram whose body is outside SPARK, or imported from another language, is analyzed through its contract alone, which is then assumed. For the world outside the program, SPARK declares external abstract state with the <code>Async_Readers</code>, <code>Async_Writers</code>, <code>Effective_Reads</code> and <code>Effective_Writes</code> properties (all false by default), so flow analysis and proof know which reads and writes are observable or can change underneath the program.</p>
+            <div class="verdict"><span class="vlabel">For Postulate</span><p>Precedent for both the per-declaration trust and the "world as abstract state" idea of card 10.</p></div>
+            <p class="src">Sources: <a href="https://docs.adacore.com/spark2014-docs/html/lrm/packages.html">SPARK RM: packages</a> &middot; <a href="https://learn-latest.adacore.com/courses/advanced-spark/chapters/systems_programming.html">AdaCore: SPARK systems programming</a></p>
+          </div>
+
+          <div class="finding verif">
+            <h3>Dafny: externs trusted, assumptions audited</h3>
+            <p class="desc">Dafny 4 added <code>dafny audit</code>, which "will identify assumptions a Dafny program makes, explicitly or implicitly": explicit <code>assume</code> statements, externally-defined methods with postconditions, and code for which verification was disabled. Dafny 4.4 added proof-dependency tracking to find contradictory specifications and redundant assumptions.</p>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>The precedent for card 04's trusted-surface report.</p></div>
+            <p class="src">Sources: <a href="https://dafny.org/blog/2023/03/03/dafny-4-released/">Dafny 4 announcement</a> &middot; <a href="https://dafny.org/blog/2023/10/27/proof-dependencies/">Dafny blog: proof dependencies</a></p>
+          </div>
+
+          <div class="finding verif">
+            <h3>Verus: specifications assumed for external functions</h3>
+            <p class="desc">Verus lets a specification be assumed for an executable function it can't see into (one marked external, or from another crate) with <code>assume_specification</code>, which names the target function by path; it is "similar to having a function which is <code>external_body</code>", except that the specification lives apart from the declaration. The manual warns it "can easily be used to subvert Verus's guarantees".</p>
+            <pre>pub assume_specification&lt;T&gt; [core::mem::swap::&lt;T&gt;] (a: &amp;mut T, b: &amp;mut T)
+    ensures *a == *old(b), *b == *old(a);</pre>
+            <div class="verdict"><span class="vlabel">For Postulate</span><p>Shows a useful variant: the contract can be attached to a foreign function from outside its declaration &mdash; how generated declarations (card 08) could later get hand-written contracts without being edited.</p></div>
+            <p class="src">Source: <a href="https://verus-lang.github.io/verus/guide/reference-assume-specification.html">Verus guide: assume_specification</a></p>
+          </div>
+
+          <div class="finding verif">
+            <h3>Why3: abstract <code>val</code>s, mapped to native code by extraction drivers</h3>
+            <p class="desc">In WhyML, a <code>val</code> declares a function by its contract only, and proofs use that contract as an axiom. Extraction drivers then map such declarations to real implementations (<code>syntax val</code> entries); without a mapping, extracted code depends on definitions that aren't given.</p>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>The mechanism Postulate's own Why3 pipeline (<code>v1.3.3</code>) will use for every trusted <code>extern</code>: the extern contract becomes a <code>val</code>, and Codegen, not Why3, supplies the implementation.</p></div>
+            <p class="src">Sources: <a href="https://sources.debian.org/src/why3/1.8.2-1/doc/exec.rst">Why3 manual: execution and extraction</a> &middot; <a href="https://gitlab.inria.fr/why3/why3/-/issues/843">Why3 issue 843</a></p>
+          </div>
+
+          <div class="finding verif">
+            <h3>CompCert, CakeML, IronFleet: I/O as a trace of events</h3>
+            <p class="desc">CompCert's observable behavior is a trace of events, each recording an external call's name, arguments and result, and deliberately not exposing memory states or pointer values; its determinism results model the outside world as a state that fixes every external call's result. CakeML (VSTTE 2018) verified a file I/O library against a low-level I/O model and built verified <code>cat</code>, <code>sort</code>, <code>grep</code>, <code>diff</code> and <code>patch</code> on it. IronFleet reasons "all the way down to the bytes of the UDP packets" through a ghost journal of sends and receives, and lists what stays trusted: the specs, the main event loop, the network, the compiler and runtime, the OS and the hardware.</p>
+            <div class="verdict"><span class="vlabel">For Postulate</span><p>The model for card 10, and a reminder that even the most complete verified systems end with an explicit trust list.</p></div>
+            <p class="src">Sources: <a href="https://compcert.org/doc/html/compcert.common.Events.html">CompCert Events</a> &middot; <a href="https://certicompil.gricad-pages.univ-grenoble-alpes.fr/compcert-kvx/html/compcert.common.Determinism.html">CompCert Determinism</a> &middot; <a href="https://www.trustworthy.systems/publications/abstracts/Feree_AKOMH_18.abstract">F&eacute;r&eacute;e et al., 2018</a> &middot; <a href="https://6826.csail.mit.edu/2019/papers/ironfleet.pdf">IronFleet paper</a> &middot; <a href="https://6826.csail.mit.edu/2020/lec/l17.pdf">MIT 6.826 lecture</a></p>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ============ VERIFIED KERNELS ============ -->
+      <section class="block" id="kernels">
+        <div class="section-head">
+          <h2>Verified kernels</h2>
+          <span class="lang-tag" style="background:var(--lang-kernel)">where SophonOS is headed</span>
+        </div>
+        <p class="section-intro">The user's third goal &mdash; that a verified SophonOS kernel can later close the gap &mdash; has two working precedents, with two different design philosophies.</p>
+
+        <div class="findings">
+
+          <div class="finding kernel">
+            <h3>seL4: an abstract specification as the syscall contract</h3>
+            <p class="desc">seL4's proof links an abstract specification, written in Isabelle/HOL, down to the C implementation, assuming the compiler, the assembly code, the hardware and the boot code are correct. The Trustworthy Systems "kernel&ndash;userland gap" project starts from the observation that proofs about user-level components "inevitably rest on assumptions that the seL4 kernel correctly implements the system calls that these components use", and aims to prove and compose the needed Hoare triples over the abstract specification, starting with what seL4 Microkit's verification requires.</p>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>Exactly the step card 09 describes: syscall postconditions under input preconditions, proven once against the kernel's specification, then reused by user-level proofs. A per-<code>extern</code> trust basis is what lets Postulate import such contracts as theorems.</p></div>
+            <p class="src">Sources: <a href="https://cacmb4.acm.org/magazines/2010/6/92498-sel4-formal-verification-of-an-operating-system-kernel">seL4, CACM 2010</a> &middot; <a href="https://trustworthy.systems/projects/kugap/">Closing the Kernel-Userland Gap</a></p>
+          </div>
+
+          <div class="finding kernel">
+            <h3>Hyperkernel: an interface designed to be SMT-verifiable</h3>
+            <p class="desc">Hyperkernel (SOSP 2017) verified an xv6-like kernel's 50 system calls and other trap handlers with Z3, "push-button", by three design choices: a finitized interface with no unbounded loops or recursion, separate kernel and user address spaces, and verification at the LLVM IR level instead of modeling C.</p>
+            <div class="verdict hot"><span class="vlabel">For Postulate</span><p>Directly relevant twice over: Edsger already emits LLVM IR, and Postulate's verifier is SMT-based through Why3. When Shagma's syscall interface is designed, "finite, loop-free handlers" is a known recipe for keeping its proofs automatic.</p></div>
+            <p class="src">Sources: <a href="https://par.nsf.gov/servlets/purl/10049039">Hyperkernel paper</a> &middot; <a href="https://digital.lib.washington.edu/researchworks/items/5ba86e82-3b06-482e-89b6-9ba00773be17/full">Xi Wang, push-button verification dissertation</a></p>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <footer class="colophon">
+    <span>Compiled from web research on 2026-10-29, read against the user's syscall goals (platform independence, any syscall callable, per-<code>extern</code> trust, room for a verified SophonOS kernel). Nothing here is decided.</span>
+    <span>Next: decide the syscall model, then design <code>try</code>/<code>catch</code> on top of it.</span>
+  </footer>
+
+</div>
+</body>
+</html>

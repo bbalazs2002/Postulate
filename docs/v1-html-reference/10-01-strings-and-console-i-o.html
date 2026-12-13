@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10.1 Strings and console I/O — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a><ul><li><a href="10-01-strings-and-console-i-o.html" class="current" aria-current="page">10.1 Strings and console I/O</a></li><li><a href="10-02-memory-and-resources.html">10.2 Memory and resources</a></li><li><a href="10-03-threads-and-synchronization.html">10.3 Threads and synchronization</a></li><li><a href="10-04-atomic-operations-inside-the-standard-library-on.html">10.4 Atomic operations (inside the standard library only)</a></li></ul></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>10.1 Strings and console I/O</h1>
+<p>A <code>string</code> type (heap pointer and length) and UTF-8 encoding of runes.
+None of this is built into the language.</p>
+<p>The standard streams belong to the runtime; a program <strong>borrows</strong> them:</p>
+<pre><code>mut out : *const resource File;
+out := stdout();
+write(ref const *out, "hello\n");</code></pre>
+<p>A borrowed stream cannot be released (<code>free(*out)</code> is an error). The
+standard streams are <strong>unbuffered</strong> — every write is a system call — so
+that nothing needs flushing at exit. The library also offers <code>print</code>,
+<code>eprint</code> and buffered writers, in particular for <code>stdout</code>; a buffered
+writer is the program's own resource and must be released.</p>
+<div class="pager"><span>← <a href="10-standard-library.html">10 Standard library</a></span><span><a href="10-02-memory-and-resources.html">10.2 Memory and resources</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

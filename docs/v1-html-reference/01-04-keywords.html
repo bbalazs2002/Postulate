@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1.4 Keywords — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a><ul><li><a href="01-01-source-text.html">1.1 Source text</a></li><li><a href="01-02-comments.html">1.2 Comments</a></li><li><a href="01-03-identifiers.html">1.3 Identifiers</a></li><li><a href="01-04-keywords.html" class="current" aria-current="page">1.4 Keywords</a></li><li><a href="01-05-literals.html">1.5 Literals</a></li><li><a href="01-06-operators-and-punctuation.html">1.6 Operators and punctuation</a></li></ul></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>1.4 Keywords</h1>
+<p><strong>Reserved</strong> — never usable as identifiers:</p>
+<pre><code>namespace use verified unverified
+function struct enum extern asm mut const pure ref keep own resource free
+operator typeclass implement exchange
+if else elseif while for do foreach in return break continue
+as sizeof lengthof
+true false null
+int8 int16 int int32 int64 uint8 uint16 uint uint32 uint64 uintptr
+bool void char rune float32 float64 float ufloat32 ufloat64 ufloat</code></pre>
+<p><code>string</code> is <strong>not</strong> a keyword and not a builtin type (<a href="02-13-strings.html">§2.13</a>).
+<code>ordered</code> is reserved by name for a future layout modifier (<a href="11-open-points-and-exclusions.html">§11</a>) but has
+no meaning in v1. The directives <code>@autoload</code>, <code>@shadow</code>, <code>@std</code>,
+<code>@allow_extern</code> and <code>@allow_syscall</code> are not words: <code>@</code> cannot start an
+identifier, so <code>autoload</code> or <code>std</code> remain ordinary names.</p>
+<p><strong>Contextual keywords</strong> — special only in the position listed, ordinary
+identifiers everywhere else. The verification vocabulary never takes a
+name away from your program: <code>function old(...)</code> and <code>mut result :
+int32;</code> are legal.</p>
+<div class="table"><table><thead><tr><th>Word</th><th>Special only...</th></tr></thead><tbody><tr><td><code>requires</code></td><td>as a clause keyword in a contract block (<a href="07-01-clauses.html">§7.1</a>); or, bare, as an expression atom inside that function's <code>ensures</code> or one of its loop invariants (<a href="07-08-requires-as-an-expression.html">§7.8</a>)</td></tr><tr><td><code>ensures</code></td><td>as a clause keyword in a contract block</td></tr><tr><td><code>decreases</code></td><td>as a clause keyword in a contract block or a loop's clause block</td></tr><tr><td><code>invariant</code></td><td>as a clause keyword in a loop's clause block</td></tr><tr><td><code>terminal</code></td><td>as a clause keyword in a contract block (<a href="07-05-functions-that-do-not-return-terminal-and-endles.html">§7.5</a>)</td></tr><tr><td><code>endless</code></td><td>as a clause keyword in a contract block, or bare (<code>endless;</code>) in a loop's clause block (<a href="07-05-functions-that-do-not-return-terminal-and-endles.html">§7.5</a>)</td></tr><tr><td><code>old</code></td><td>as <code>old(param)</code> inside <code>ensures</code> or a loop invariant (<a href="07-07-old-and-result.html">§7.7</a>)</td></tr><tr><td><code>result</code></td><td>inside <code>ensures</code> (<a href="07-07-old-and-result.html">§7.7</a>)</td></tr><tr><td><code>last</code></td><td>as <code>last(expr)</code> inside a loop invariant or a <code>decreases</code> clause (<a href="07-09-last.html">§7.9</a>)</td></tr><tr><td><code>derived</code></td><td>in an operator declaration, after <code>=</code> (<a href="05-08-operator-overloading.html">§5.8</a>)</td></tr><tr><td><code>out</code>, <code>clobber</code></td><td>inside the body of an <code>asm</code> function (<a href="05-06-inline-assembly-standard-library-only.html">§5.6</a>)</td></tr></tbody></table></div>
+<div class="pager"><span>← <a href="01-03-identifiers.html">1.3 Identifiers</a></span><span><a href="01-05-literals.html">1.5 Literals</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

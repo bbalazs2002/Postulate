@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About this document — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html" class="current" aria-current="page">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>About this document</h1>
+<p>This is the <strong>language reference</strong> for Postulate v1: lexical structure,
+types, expressions, statements, declarations, verification and program
+structure. It is written for people who want to <strong>write</strong> Postulate
+programs, not for people building the compiler. It is self-contained —
+you do not need the v0 reference to read it.</p>
+<p><strong>It describes the v1 design, which is ahead of the compiler.</strong> Edsger,
+the self-hosted v1 compiler, implements a substantial part of the
+syntax described here, but not all of it, and the static verifier does
+not exist yet. Where the compiler and this document disagree, the
+document states what the language is meant to be. Points the design has
+not settled yet are listed in <a href="11-01-open-design-topics.html">§11.1</a>.</p>
+<p>Postulate has two founding goals, in this order: <strong>mathematically
+precise correctness proofs</strong> (Hoare logic, in the relational-model
+tradition of Ákos Fóthi's <em>Introduction to Programming</em>), and
+<strong>systems programming</strong> (no garbage collector, no hidden runtime cost,
+explicit memory management). Where a feature does cost something at run
+time, this document says so where the feature is described.</p>
+<p>Section 11 lists what is <strong>deliberately not part of v1</strong>.</p>
+<h2>Contents</h2><ul><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul>
+<div class="pager"><span><a href="01-lexical-structure.html">1 Lexical structure</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

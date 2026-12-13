@@ -1,6 +1,9 @@
 namespace \Edsger\Parser;
-use \Edsger\Lexer;
-use \Edsger\Dynamic;
+use \Edsger\Dynamic::DynBytes;
+use \Edsger\Dynamic::sys_mmap;
+use \Edsger\Dynamic::sys_mremap;
+use \Edsger\Lexer::Token;
+use \Edsger\Lexer::is_digit;
 
 // ---------------------------------------------------------------------
 // The AST: a pointer-linked ASTNode arena, per docs/postulate_stage1_
@@ -1792,19 +1795,21 @@ function parse_function(p: *Parser) : *ASTNode {
   return n;
 }
 
-// Which binary operator tokens v1.1.6 allows overloading -- every one
-// `parse_multiplicative` through `parse_logic_or` already recognizes
-// as a binary operator, i.e. everything except assignment and `[]`
-// (`[]` explicitly excluded, per the language reference's own naming-
-// convention decision).
+// Which binary operator tokens may be overloaded -- narrowed 2026-09-05
+// to exactly the six comparison operators (== != < > <= >=). Arithmetic
+// (+ - * / %), bitwise (& | ^ << >>), and logical (&& ||) overloading
+// were considered and explicitly rejected: a custom type wanting
+// arithmetic-shaped behavior uses an ordinary, explicitly-named
+// function instead (postulate_stage1_bootstrap_plan.md SS6's own
+// "Operator overloading narrowed to comparisons only" entry) -- less
+// flexible, but keeps both the reference and this resolution/codegen
+// path scoped to the one case (struct/array comparison, SS3.4) that
+// motivated overloading in the first place. This function used to also
+// accept bitwise/shift/logical tokens (k==75/76/82/88/89/77/78) that
+// were never part of the documented set even before this narrowing --
+// dropped along with the arithmetic ones, not a separate change.
 function is_overloadable_operator(k: int32) : bool {
-  if (k == 71 || k == 72 || k == 73 || k == 74 || k == 86 || k == 87) { return true; }
-  if (k == 75 || k == 76) { return true; }
-  if (k == 80 || k == 85) { return true; }
-  if (k == 81 || k == 83 || k == 84) { return true; }
-  if (k == 82 || k == 88 || k == 89) { return true; }
-  if (k == 77 || k == 78) { return true; }
-  return false;
+  return k == 71 || k == 72 || k == 73 || k == 74 || k == 86 || k == 87;
 }
 
 // operator_decl ::= "operator" operator_symbol "(" params ")" ":"

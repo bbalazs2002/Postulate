@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3.9 Explicit conversion (as) — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a><ul><li><a href="03-01-precedence-and-associativity.html">3.1 Precedence and associativity</a></li><li><a href="03-02-arithmetic.html">3.2 Arithmetic (<code>+ - * / %</code>)</a></li><li><a href="03-03-exponentiation-and-roots.html">3.3 Exponentiation and roots (<code>**</code>, <code>_/</code>)</a></li><li><a href="03-04-bitwise-and-shift.html">3.4 Bitwise and shift (<code>&amp; | ^ &lt;&lt; &gt;&gt;</code>)</a></li><li><a href="03-05-comparison.html">3.5 Comparison (<code>== != &lt; &gt; &lt;= &gt;=</code>)</a></li><li><a href="03-06-logical-operators.html">3.6 Logical operators (<code>&amp;&amp; || ^^ !</code>)</a></li><li><a href="03-07-evaluation-order.html">3.7 Evaluation order</a></li><li><a href="03-08-untyped-constants.html">3.8 Untyped constants</a></li><li><a href="03-09-explicit-conversion-as.html" class="current" aria-current="page">3.9 Explicit conversion (<code>as</code>)</a></li><li><a href="03-10-conversion-functions.html">3.10 Conversion functions</a></li><li><a href="03-11-struct-and-array-literals.html">3.11 Struct and array literals</a></li><li><a href="03-12-function-calls.html">3.12 Function calls</a></li><li><a href="03-13-lvalues.html">3.13 Lvalues</a></li></ul></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>3.9 Explicit conversion (<code>as</code>)</h1>
+<pre><code>cast_expr ::= unary "as" type</code></pre>
+<p><strong><code>as</code> can never fail and never loses information.</strong> It is allowed only
+where the types alone guarantee that. Everything else is a named
+conversion function (<a href="03-10-conversion-functions.html">§3.10</a>).</p>
+<div class="table"><table><thead><tr><th>From</th><th>To</th></tr></thead><tbody><tr><td>integer</td><td>a type that holds every value of the source (<code>uint8</code> to <code>uint64</code>, <code>uint16</code> to <code>int32</code>)</td></tr><tr><td><code>bool</code></td><td>any integer</td></tr><tr><td>enum</td><td>its backing type or a wider integer</td></tr><tr><td><code>char</code></td><td><code>uint8</code>, or a wider integer; and <code>uint8</code> to <code>char</code></td></tr><tr><td><code>rune</code></td><td><code>int32</code>, <code>int64</code></td></tr><tr><td><code>float32</code></td><td><code>float64</code></td></tr><tr><td><code>ufloat</code></td><td>the <code>float</code> of the same width</td></tr><tr><td>integer</td><td>a float type that represents every value exactly (<code>int32</code> to <code>float64</code>)</td></tr><tr><td>a literal</td><td>the type it should have (<code>&quot;hi&quot; as rune[2]</code>)</td></tr><tr><td><code>*T</code></td><td><code>*void</code>, <code>*const T</code>, <code>uintptr</code></td></tr></tbody></table></div>
+<p>Narrowing, signed to unsigned, integer to enum, integer to <code>bool</code> (write
+<code>n != 0</code>), float to integer, <code>float64</code> to <code>float32</code> and turning an
+address back into a typed pointer are <strong>not</strong> <code>as</code>.</p>
+<p><code>as</code> binds tighter than every binary operator and looser than the unary
+ones:</p>
+<ul><li><code>-x as int64</code> is <code>(-x) as int64</code>.</li><li><code>a + b as int64</code> is <code>a + (b as int64)</code>.</li><li><code>*p as int64</code> is <code>(*p) as int64</code>.</li></ul>
+<p>A literal takes the target type, so <code>-1 as uint64</code> is an error: it does
+not fit.</p>
+<p><strong>Widening an arithmetic result requires proof.</strong> If the operand is the
+result of <code>+ - * ** &lt;&lt;</code> or unary <code>-</code> and the conversion widens it, the
+verifier must prove that the operation did not overflow; otherwise it is
+a compile error.</p>
+<pre><code>big := (a + b) as int64;          <span class="comment">// only if a + b provably fits in int32</span>
+big := a as int64 + b as int64;   <span class="comment">// always fine</span></code></pre>
+<p>A deliberately wrapped result can be stored in a variable first and then
+widened. Until the verifier exists, the compiler has to reject every such
+widening.</p>
+<p>In v2, converting to a base class will be <code>as</code>; converting to a derived
+class can fail and will be a separate operation.</p>
+<div class="pager"><span>← <a href="03-08-untyped-constants.html">3.8 Untyped constants</a></span><span><a href="03-10-conversion-functions.html">3.10 Conversion functions</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

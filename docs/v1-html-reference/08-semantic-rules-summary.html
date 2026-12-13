@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8 Semantic rules — summary — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html" class="current" aria-current="page">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>8 Semantic rules — summary</h1>
+<p><strong>Names.</strong> One name space per namespace for types and functions; one per
+function for parameters and locals; one per file for imported names. No
+fully qualified names outside <code>use</code>.</p>
+<p><strong>Types.</strong> No implicit conversion except <code>*T</code> to <code>*const T</code>. <code>as</code> never
+fails or loses information. Composite values are copied in full; owning
+and resource values move. No partially constructed struct or array
+literals. Zero-length arrays are errors. Generic bodies use only what
+their constraints promise.</p>
+<p><strong>Declarations and flow.</strong> Declarations first in a function body; every
+read definitely assigned; every non-<code>void</code> path returns or provably does
+not return; unreachable code is an error; <code>break</code>/<code>continue</code> only in
+loops.</p>
+<p><strong>Contracts.</strong> Required clauses as in <a href="07-01-clauses.html">§7.1</a>; only <code>pure</code> calls; no
+self-reference; <code>old</code> in <code>ensures</code>/invariants; <code>result</code> in <code>ensures</code> of
+non-<code>void</code> functions; <code>last</code> in invariants and <code>decreases</code>.</p>
+<p><strong>Purity.</strong> No <code>extern</code> calls unless the <code>extern</code> is <code>pure</code>, no writes
+through pointers, no <code>ref</code> parameters, no <code>terminal</code>/<code>endless</code>.</p>
+<p><strong>Modules.</strong> <code>namespace</code> first; directives and <code>main</code> only in <code>\Main</code>,
+<code>main</code> exactly once; <code>extern</code> outside the std and <code>\Main</code> only with
+permission; <code>asm</code> and intrinsics only in the std.</p>
+<div class="pager"><span>← <a href="07-13-why3.html">7.13 Why3</a></span><span><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

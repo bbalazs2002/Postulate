@@ -1,0 +1,107 @@
+namespace \Main;
+// White-box tests for a handful of Lexer.ptl/Sema.ptl/Parser.ptl PURE
+// functions -- ones that compute a value at compile time rather than
+// emitting code, so their own correctness can be checked directly
+// against known input/output pairs, bypassing the lexer's own token-
+// stream machinery entirely.
+use \Edsger\Dynamic::DynBytes;
+use \Edsger\Dynamic::dynbytes_new;
+use \Edsger\Dynamic::dynbytes_push_byte;
+use \Edsger\Lexer::is_value_digit_for_base;
+use \Edsger\Lexer::utf8_extra_bytes;
+use \Edsger\Parser::compute_int_value;
+use \Edsger\Sema::count_utf8_codepoints;
+use \Edsger\Sema::count_decoded_string_bytes;
+use \Edsger\Lexer::sys_write;
+
+function main() : int32 {
+  mut results : bool[16];
+  mut status : uint8[17];
+  mut i : int32 := 0;
+  mut allPass : bool := true;
+  mut exitCode : int32 := 0;
+
+  mut base16_text : char[5] := "16nFF";
+  mut base2_text : char[6] := "2n1010";
+  mut base10_text : char[5] := "10n42";
+  // UTF-8 for "café" -- 'c','a','f' (1 byte each) + 'é' (2 bytes,
+  // U+00E9) = 5 raw bytes, 4 codepoints. Exercises utf8_extra_bytes_
+  // sema/count_utf8_codepoints on a real multi-byte character, not
+  // just ASCII.
+  mut cafe_text : char[5] := "café";
+  // Raw bytes a, \, n, b (the *source* spelling of an escape, not the
+  // escape already collapsed) -- deliberately built with `\\` so the
+  // buffer holds the literal backslash count_decoded_string_bytes
+  // itself is supposed to notice and collapse.
+  mut escape_text : char[4] := "a\\nb";
+  mut plain_text : char[3] := "abc";
+
+  mut buf : DynBytes := dynbytes_new(64);
+  mut off_base16 : uint64;
+  mut off_base2 : uint64;
+  mut off_base10 : uint64;
+  mut off_cafe : uint64;
+  mut off_escape : uint64;
+  mut off_plain : uint64;
+  mut j : uint64 := 0;
+
+  off_base16 := buf.len;
+  j := 0; while (j < 5) { dynbytes_push_byte(&buf, base16_text[j] as uint8); j := j + 1; }
+  off_base2 := buf.len;
+  j := 0; while (j < 6) { dynbytes_push_byte(&buf, base2_text[j] as uint8); j := j + 1; }
+  off_base10 := buf.len;
+  j := 0; while (j < 5) { dynbytes_push_byte(&buf, base10_text[j] as uint8); j := j + 1; }
+  off_cafe := buf.len;
+  j := 0; while (j < 5) { dynbytes_push_byte(&buf, cafe_text[j] as uint8); j := j + 1; }
+  off_escape := buf.len;
+  j := 0; while (j < 4) { dynbytes_push_byte(&buf, escape_text[j] as uint8); j := j + 1; }
+  off_plain := buf.len;
+  j := 0; while (j < 3) { dynbytes_push_byte(&buf, plain_text[j] as uint8); j := j + 1; }
+
+  // -- is_value_digit_for_base --
+  results[0] := is_value_digit_for_base(48, 2) == true;   // '0' valid in base 2
+  results[1] := is_value_digit_for_base(50, 2) == false;  // '2' invalid in base 2
+  results[2] := is_value_digit_for_base(55, 8) == true;   // '7' valid in base 8
+  results[3] := is_value_digit_for_base(56, 8) == false;  // '8' invalid in base 8
+  results[4] := is_value_digit_for_base(101, 16) == true; // 'e' valid hex digit
+  // 'e' must NOT be a valid base-10 value digit -- the real, historical
+  // bug this session already found and fixed: base-form scanning used
+  // to accept the full hex alphabet regardless of declared base, which
+  // silently swallowed a base-10 literal's own `e`/`E` exponent marker
+  // as one more mantissa digit instead of ending the mantissa there.
+  results[5] := is_value_digit_for_base(101, 10) == false;
+
+  // -- utf8_extra_bytes (how many CONTINUATION bytes follow this lead
+  // byte -- 3/2/1/0 for a 4/3/2/1-byte UTF-8 sequence) --
+  results[6] := utf8_extra_bytes(240) == 3;
+  results[7] := utf8_extra_bytes(224) == 2;
+  results[8] := utf8_extra_bytes(192) == 1;
+  results[9] := utf8_extra_bytes(65) == 0;
+
+  // -- compute_int_value: based-form integer literal decoding --
+  results[10] := compute_int_value(&buf, off_base16, 5) == 255;
+  results[11] := compute_int_value(&buf, off_base2, 6) == 10;
+  results[12] := compute_int_value(&buf, off_base10, 5) == 42;
+
+  // -- count_utf8_codepoints: byte-length vs. codepoint-count --
+  results[13] := count_utf8_codepoints(&buf, off_cafe, 5) == 4;
+
+  // -- count_decoded_string_bytes: escape collapsing --
+  results[14] := count_decoded_string_bytes(&buf, off_escape, 4) == 3;
+  results[15] := count_decoded_string_bytes(&buf, off_plain, 3) == 3;
+
+  while (i < 16) {
+    if (results[i]) {
+      status[i] := 49;
+    } else {
+      status[i] := 48;
+      allPass := false;
+    }
+    i := i + 1;
+  }
+  status[16] := 10;
+  sys_write(1, &status[0], 17);
+
+  if (!allPass) { exitCode := 1; }
+  return exitCode;
+}

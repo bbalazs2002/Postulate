@@ -1,5 +1,5 @@
 namespace \Edsger\Lexer;
-use \Edsger\Dynamic;
+use \Edsger\Dynamic::DynBytes;
 
 // Edsger -- lexer module (Module 1). Written in Postulate v0, compiled
 // by Hoare (Stage 0). Turns raw source bytes (a *DynBytes, via

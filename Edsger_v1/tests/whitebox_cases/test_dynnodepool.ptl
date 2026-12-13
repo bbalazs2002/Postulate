@@ -1,0 +1,103 @@
+namespace \Main;
+// NOTE (2026-09-02): see test_dynbytes.ptl's own header comment -- a
+// plain namespace-level `use \Edsger\Parser;` does not expose bare
+// names, so every symbol needed here is imported individually.
+use \Edsger\Parser::DynNodePool;
+use \Edsger\Parser::ASTNode;
+use \Edsger\Parser::dynnodepool_new;
+use \Edsger\Parser::dynnodepool_alloc;
+// Reuse Lexer.ptl's own sys_write rather than re-declaring it: an
+// `extern function` compiles to a concrete, globally-named LLVM
+// symbol keyed by name alone (matching the real syscall), so declaring
+// the SAME extern name again in a second namespace is invisible to
+// Sema's own (namespace-scoped) duplicate check but collides for real
+// once llc sees two definitions of `@sys_write`.
+use \Edsger\Lexer::sys_write;
+
+// White-box test for DynNodePool (Parser.ptl) -- the chunked/segmented
+// AST arena. This is the direct regression test for the real
+// pointer-invalidation segfault fixed earlier this project (a prior
+// mremap-based node pool could relocate mid-parse, dangling any
+// *ASTNode a caller still held). The chunked design's own promise is
+// that a returned *ASTNode is permanently valid, because a chunk is
+// mmap'd once and NEVER resized or moved -- growth links a brand new
+// chunk instead. This test allocates across THREE chunk boundaries and
+// keeps re-checking early pointers the whole way, which no black-box
+// (source-text) test can target this precisely.
+
+function main() : int32 {
+  mut results : bool[6];
+  mut status : uint8[7];
+  mut i : int32 := 0;
+  mut allPass : bool := true;
+  mut exitCode : int32 := 0;
+  mut pool : DynNodePool := dynnodepool_new(4);
+  mut n1 : *ASTNode;
+  mut n2 : *ASTNode;
+  mut n3 : *ASTNode;
+  mut n4 : *ASTNode;
+  mut n5 : *ASTNode;
+  mut n6 : *ASTNode;
+  mut n7 : *ASTNode;
+  mut n8 : *ASTNode;
+  mut n9 : *ASTNode;
+
+  // 0: a fresh pool is one chunk, empty, head and tail the same chunk.
+  results[0] := pool.chunk_cap == 4 && pool.tail_count == 0 && pool.head == pool.tail && pool.head != null;
+
+  n1 := dynnodepool_alloc(&pool);
+  (*n1).kind := 111;
+  (*n1).int_val := 1001;
+  n2 := dynnodepool_alloc(&pool);
+  n3 := dynnodepool_alloc(&pool);
+  n4 := dynnodepool_alloc(&pool);
+
+  // 1: exactly filling the first chunk (4 allocations, chunk_cap 4)
+  // must NOT yet start a second chunk.
+  results[1] := pool.tail_count == 4 && pool.head == pool.tail;
+
+  n5 := dynnodepool_alloc(&pool);
+  (*n5).kind := 555;
+  (*n5).int_val := 5005;
+
+  // 2: the 5th allocation crosses the boundary -- a new chunk is
+  // linked on, tail_count resets, head no longer equals tail.
+  results[2] := pool.tail_count == 1 && pool.head != pool.tail;
+
+  // 3: THE regression check -- n1, handed out from the FIRST chunk,
+  // must still read back exactly what was written into it, even
+  // though the pool has since grown into a second chunk. A relocating
+  // pool would have silently corrupted or invalidated this.
+  results[3] := (*n1).kind == 111 && (*n1).int_val == 1001;
+
+  n6 := dynnodepool_alloc(&pool);
+  n7 := dynnodepool_alloc(&pool);
+  n8 := dynnodepool_alloc(&pool);
+  n9 := dynnodepool_alloc(&pool);
+  (*n9).kind := 999;
+  (*n9).int_val := 9009;
+
+  // 4: same check, now across THREE chunks at once -- every pointer
+  // ever handed out stays valid for the pool's whole lifetime, no
+  // matter how many further chunks get linked on after it.
+  results[4] := (*n1).kind == 111 && (*n5).kind == 555 && (*n9).kind == 999 && (*n9).int_val == 9009;
+
+  // 5: every handed-out pointer is genuinely distinct storage, not an
+  // aliased/reused slot.
+  results[5] := n1 != n2 && n2 != n3 && n3 != n4 && n4 != n5 && n5 != n6 && n8 != n9;
+
+  while (i < 6) {
+    if (results[i]) {
+      status[i] := 49;
+    } else {
+      status[i] := 48;
+      allPass := false;
+    }
+    i := i + 1;
+  }
+  status[6] := 10;
+  sys_write(1, &status[0], 7);
+
+  if (!allPass) { exitCode := 1; }
+  return exitCode;
+}

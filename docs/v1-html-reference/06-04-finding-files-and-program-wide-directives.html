@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6.4 Finding files, and program-wide directives — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a><ul><li><a href="06-01-a-file.html">6.1 A file</a></li><li><a href="06-02-namespaces.html">6.2 Namespaces</a></li><li><a href="06-03-importing-with-use.html">6.3 Importing with <code>use</code></a></li><li><a href="06-04-finding-files-and-program-wide-directives.html" class="current" aria-current="page">6.4 Finding files, and program-wide directives</a></li><li><a href="06-05-separate-compilation.html">6.5 Separate compilation</a></li><li><a href="06-06-main.html">6.6 <code>main</code></a></li><li><a href="06-07-libraries-and-linking.html">6.7 Libraries and linking</a></li></ul></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>6.4 Finding files, and program-wide directives</h1>
+<p>By default the <strong>whole namespace path is a directory</strong>: <code>\Core\Math</code> is
+<code>Core/Math/</code> under the source root. The compiler reads every <code>.ptl</code> file
+directly in that directory that declares exactly that namespace. File
+names are free; declaring the same symbol twice in a namespace is an
+error.</p>
+<p>Directives change the defaults. They are allowed <strong>only in <code>\Main</code></strong>, so
+that whatever affects the whole program is decided by its owner. Their
+operands are raw strings (<a href="01-05-literals.html">§1.5</a>).</p>
+<div class="table"><table><thead><tr><th>Directive</th><th>Effect</th></tr></thead><tbody><tr><td><code>@std(&quot;dir&quot;);</code></td><td>use this standard library instead of the bundled one</td></tr><tr><td><code>@autoload(&quot;prefix&quot;, &quot;dir&quot;, flag);</code></td><td>map a namespace prefix to a directory</td></tr><tr><td><code>@shadow(&quot;target&quot;, &quot;dir&quot;, flag);</code></td><td>replace a symbol or sub-namespace</td></tr><tr><td><code>@allow_extern(&quot;namespace&quot;);</code></td><td>permit <code>extern</code> there (<a href="05-05-extern-functions.html">§5.5</a>)</td></tr><tr><td><code>@allow_syscall(&quot;namespace&quot;);</code></td><td>permit raw system calls there (<a href="05-07-raw-system-calls.html">§5.7</a>)</td></tr></tbody></table></div>
+<p><strong><code>@std</code>.</strong> Only files under the std root may declare the <code>\Std</code>
+namespace, and only there may <code>asm</code> functions and intrinsic declarations
+appear. <code>@autoload</code> and <code>@shadow</code> cannot target <code>\Std</code>.</p>
+<p><strong><code>@autoload</code></strong> maps a namespace prefix to a directory:</p>
+<pre><code>namespace \Main;
+
+@std("kernel/std");
+@autoload("\Vendor\Math\", "vendor/math/src", unverified);
+@autoload("\Plugin\:module\", "plugins/:module/src");</code></pre>
+<p>Directives are tried in order and the first match wins; with no match the
+default applies. A segment written <code>:name</code> matches any one namespace
+segment and can be reused in the path.</p>
+<p><strong><code>@shadow</code></strong> replaces a symbol, or a whole sub-namespace, with your own
+definition, which wins over the original:</p>
+<pre><code>@shadow("\Vendor\Utils::helper_function", "patches/utils");
+@shadow("\Vendor\Utils\", "patches/all_utils");</code></pre>
+<p>It does not change whether other symbols count as verified.</p>
+<p><strong><code>verified</code> / <code>unverified</code></strong> (default <code>unverified</code>): <code>verified</code> means
+the module's contracts are <strong>accepted as axioms</strong> without proving its
+bodies. It is a statement of trust, for a reviewed library.</p>
+<div class="pager"><span>← <a href="06-03-importing-with-use.html">6.3 Importing with <code>use</code></a></span><span><a href="06-05-separate-compilation.html">6.5 Separate compilation</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.7 Owning pointers: own *T — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a><ul><li><a href="02-01-integer-types.html">2.1 Integer types</a></li><li><a href="02-02-bool.html">2.2 <code>bool</code></a></li><li><a href="02-03-char-and-rune.html">2.3 <code>char</code> and <code>rune</code></a></li><li><a href="02-04-floating-point-types.html">2.4 Floating-point types</a></li><li><a href="02-05-ufloat32-ufloat64-ufloat.html">2.5 <code>ufloat32</code>, <code>ufloat64</code>, <code>ufloat</code></a></li><li><a href="02-06-pointers.html">2.6 Pointers</a></li><li><a href="02-07-owning-pointers-own-t.html" class="current" aria-current="page">2.7 Owning pointers: <code>own *T</code></a></li><li><a href="02-08-keep-pointers-that-outlive-the-call.html">2.8 <code>keep</code>: pointers that outlive the call</a></li><li><a href="02-09-resource-types.html">2.9 Resource types</a></li><li><a href="02-10-arrays.html">2.10 Arrays</a></li><li><a href="02-11-sizes-lengths-and-bounds-checking.html">2.11 Sizes, lengths and bounds checking</a></li><li><a href="02-12-structs.html">2.12 Structs</a></li><li><a href="02-13-strings.html">2.13 Strings</a></li><li><a href="02-14-enums.html">2.14 Enums</a></li><li><a href="02-15-function-types.html">2.15 Function types</a></li><li><a href="02-16-generic-types-and-functions.html">2.16 Generic types and functions</a></li><li><a href="02-17-type-classes.html">2.17 Type classes</a></li><li><a href="02-18-type-equality-and-conversion.html">2.18 Type equality and conversion</a></li><li><a href="02-19-values-with-invariants-and-raw-memory.html">2.19 Values with invariants, and raw memory</a></li></ul></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>2.7 Owning pointers: <code>own *T</code></h1>
+<p>A plain <code>*T</code> only <strong>borrows</strong>: holding one gives no right and no duty to
+release the memory. An <code>own *T</code> <strong>owns</strong> it: the holder must release it
+exactly once. Ownership is checked entirely at compile time and costs
+nothing at run time.</p>
+<p><code>own *T</code> values come only from the standard library's allocating
+functions, and are released with <code>free</code>. <code>&amp;local</code> is never owning. An
+<code>own *T</code> may be <code>null</code>, which owns nothing.</p>
+<p><strong>The rules:</strong></p>
+<ol><li>An owning value is <strong>consumed exactly once</strong> on every path: freed,
+returned as <code>own</code>, passed to an <code>own</code> parameter, or stored into an
+owning field. Forgetting it, or overwriting it before consuming it,
+is an error. At the end of its scope it must be consumed or proven
+<code>null</code>.</li><li><strong>Owning values are never copied — they move.</strong> This applies to
+<code>own *T</code> and to every struct or array that contains one. Every
+by-value use moves the value, and only a whole variable (a local or
+a by-value parameter) can be moved. A moved-from variable counts as
+unassigned (<a href="04-01-declarations.html">§4.1</a>).</li><li>To take an owned value out of a field, an array element, a place
+behind a pointer, or a <code>ref</code> parameter, use the builtin
+<strong><code>exchange(ref place, new_value)</code></strong>: it stores <code>new_value</code> and
+returns the old value.</li><li>Dereferencing requires proof that the pointer is still valid.
+<code>free(p)</code> requires <code>p != null</code>, and <strong>every owning part of the object
+being freed must be proven <code>null</code></strong>.</li><li><strong>Plain pointer parameters never take ownership</strong>, and may not be
+retained unless declared <code>keep</code> (<a href="02-08-keep-pointers-that-outlive-the-call.html">§2.8</a>).</li></ol>
+<pre><code>struct Page   { bytes : uint8[4096]; }
+struct Buffer { page : own *Page; used : uint32; }
+
+function reset(b : Buffer) : Buffer [
+  requires: true;
+  ensures: true;
+] {
+  mut c : Buffer;
+  c := b;              <span class="comment">// moves b into c; b is now unassigned</span>
+  c.used := 0;
+  return c;
+}
+
+function detach(ref b : Buffer) : own *Page [
+  requires: true;
+  ensures: true;
+] {
+  return exchange(ref b.page, null);
+}</code></pre>
+<p><strong>Borrowing.</strong> To let someone look at or modify owned memory without
+taking it over, pass <code>&amp;*h</code> (or <code>&amp;h[i]</code>), which is a plain pointer.
+<code>as</code> and <code>reinterpret</code> never accept an owning type.</p>
+<p><strong>Owning structures are trees.</strong> An owning field or element can be
+written (assigned or <code>exchange</code>d) only along its owner's path
+(<code>n-&gt;next</code>, <code>t[k]</code>) or through a <code>ref</code> parameter, never through a
+borrowed <code>*T</code>, and a value cannot be moved into itself. So ownership
+cycles cannot be built. Reading through a borrowed pointer, and writing
+non-owning fields through it, are allowed. Iteratively changing the
+middle of an owning list with a borrowed cursor is therefore impossible:
+recurse on <code>ref n-&gt;next</code>, rebuild the list, or use non-owning links.</p>
+<p><strong>Cyclic structures</strong> (general graphs) are owned by one container, an
+arena; their edges do not own. Edges can be indices, or <code>*Node</code> with
+<code>keep</code>. A dereference of a <code>*Node</code> loaded from such a structure cannot
+yet be proven, because stating that all stored pointers are valid needs
+quantifiers (<a href="11-open-points-and-exclusions.html">§11</a>); index edges work without it.</p>
+<pre><code>struct Node  { value : int32; edges : uint32[4]; degree : uint8; }
+struct Graph { nodes : Node[1024]; used : uint32; }</code></pre>
+<p><strong>Arrays of owning values</strong> are declared unassigned or filled with
+<code>null</code>; they can be moved as a whole, observed through <code>t[k].f</code> or
+<code>&amp;t[k]</code>, updated with <code>exchange(ref t[k], v)</code>, passed <code>ref</code>/<code>ref
+const</code>, and iterated by reference with <code>foreach</code> (<a href="04-06-foreach.html">§4.6</a>). Reading an
+element by value, filling with a non-null value, copying the array from
+anything but a whole variable, and by-value <code>foreach</code> are errors.
+Proving after a loop that <strong>every</strong> element is <code>null</code> needs quantifiers;
+until then only elements handled one by one with literal indices can be
+proven empty.</p>
+<p><code>own *const T</code> combines both qualifiers. Plain pointers and <code>ref</code>
+parameters have no aliasing rules; if a function needs two of them to be
+distinct, say so in its contract (<code>requires: from != to;</code>).</p>
+<div class="pager"><span>← <a href="02-06-pointers.html">2.6 Pointers</a></span><span><a href="02-08-keep-pointers-that-outlive-the-call.html">2.8 <code>keep</code>: pointers that outlive the call</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.8 Operator overloading — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a><ul><li><a href="05-01-structs-and-enums.html">5.1 Structs and enums</a></li><li><a href="05-02-functions.html">5.2 Functions</a></li><li><a href="05-03-pure.html">5.3 <code>pure</code></a></li><li><a href="05-04-ref-and-ref-const-parameters.html">5.4 <code>ref</code> and <code>ref const</code> parameters</a></li><li><a href="05-05-extern-functions.html">5.5 <code>extern</code> functions</a></li><li><a href="05-06-inline-assembly-standard-library-only.html">5.6 Inline assembly (standard library only)</a></li><li><a href="05-07-raw-system-calls.html">5.7 Raw system calls</a></li><li><a href="05-08-operator-overloading.html" class="current" aria-current="page">5.8 Operator overloading</a></li></ul></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>5.8 Operator overloading</h1>
+<p>Only the <strong>six comparison operators</strong> can be overloaded; give arithmetic
+on your own types named functions.</p>
+<pre><code>operator_decl ::= "pure" "operator" op_symbol "(" param "," param ")" ":" "bool"
+                  (contract_block func_block | "=" "derived" ";")
+op_symbol     ::= "==" | "!=" | "&lt;" | "&gt;" | "&lt;=" | "&gt;="</code></pre>
+<pre><code>struct Point { x : int32; y : int32; }
+
+pure operator ==(ref const a : Point, ref const b : Point) : bool [
+  ensures: result == (a.x == b.x &amp;&amp; a.y == b.y);
+] {
+  return a.x == b.x &amp;&amp; a.y == b.y;
+}
+
+pure operator !=(ref const a : Point, ref const b : Point) : bool = derived;</code></pre>
+<ul><li><code>pure</code> is <strong>mandatory</strong>.</li><li>Both parameters are <code>ref const</code>, so nothing is copied or moved. The use
+site is simply <code>a == b</code>.</li><li>The contract block holds <code>ensures</code> (at least one; <code>ensures: true;</code> if
+there is nothing to say) and, for a recursive operator, <code>decreases</code>.
+There is no <code>requires</code>, <code>terminal</code> or <code>endless</code>.</li><li>The two operand types may differ. An overload can only fill a gap: you
+cannot redefine a comparison the language already provides, and there
+is at most one declaration per (operator, left type, right type).</li><li>Operators express <strong>total</strong> orders and equalities; a partial order is a
+named function. Proving that a declared operator really is one waits
+for quantifiers.</li></ul>
+<p><strong>Derived operators are written out.</strong> Nothing is derived silently: an
+operator that is neither declared nor written <code>= derived</code> does not exist.
+A derived declaration has no contract block, and is allowed where it
+follows from a declared operator:</p>
+<div class="table"><table><thead><tr><th>From</th><th><code>derived</code> may give</th><th>Applies to</th></tr></thead><tbody><tr><td><code>==</code> or <code>!=</code></td><td>the other, by negation</td><td>any types</td></tr><tr><td><code>&lt;</code> or <code>&gt;=</code></td><td>the other, by negation</td><td>any types</td></tr><tr><td><code>&gt;</code> or <code>&lt;=</code></td><td>the other, by negation</td><td>any types</td></tr><tr><td>any one of <code>&lt; &gt; &lt;= &gt;=</code></td><td>the other three, by swapping operands</td><td>same type on both sides</td></tr></tbody></table></div>
+<p>Equality is never derived from ordering or the reverse.</p>
+<div class="pager"><span>← <a href="05-07-raw-system-calls.html">5.7 Raw system calls</a></span><span><a href="06-program-structure.html">6 Program structure</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

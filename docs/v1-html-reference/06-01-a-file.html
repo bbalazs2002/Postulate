@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6.1 A file — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a><ul><li><a href="06-01-a-file.html" class="current" aria-current="page">6.1 A file</a></li><li><a href="06-02-namespaces.html">6.2 Namespaces</a></li><li><a href="06-03-importing-with-use.html">6.3 Importing with <code>use</code></a></li><li><a href="06-04-finding-files-and-program-wide-directives.html">6.4 Finding files, and program-wide directives</a></li><li><a href="06-05-separate-compilation.html">6.5 Separate compilation</a></li><li><a href="06-06-main.html">6.6 <code>main</code></a></li><li><a href="06-07-libraries-and-linking.html">6.7 Libraries and linking</a></li></ul></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>6.1 A file</h1>
+<pre><code>program        ::= namespace_decl directive* use_decl* top_level_decl+
+directive      ::= autoload_decl | shadow_decl
+top_level_decl ::= function_decl | struct_decl | enum_decl
+                 | extern_decl | operator_decl</code></pre>
+<div class="pager"><span>← <a href="06-program-structure.html">6 Program structure</a></span><span><a href="06-02-namespaces.html">6.2 Namespaces</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,86 @@
+namespace \Main;
+// NOTE (2026-09-02): a plain namespace-level `use \Edsger\Dynamic;`
+// does NOT expose its symbols unqualified -- confirmed a real, load-
+// bearing resolver gap while writing this file (see docs/postulate_
+// stage1_bootstrap_plan.md's "self-hosting is currently broken"
+// finding). Individual `::`-qualified imports are the only currently-
+// working way to reach a bare name from outside its own namespace, so
+// that's what every white-box test file uses.
+use \Edsger\Dynamic::DynBytes;
+use \Edsger\Dynamic::dynbytes_new;
+use \Edsger\Dynamic::dynbytes_ensure;
+use \Edsger\Dynamic::dynbytes_push_byte;
+use \Edsger\Dynamic::dynbytes_free;
+
+// White-box test for DynBytes (Dynamic.ptl) -- the "abstract file
+// stream" growable buffer every source/output/scratch buffer in the
+// compiler is built on. Calls dynbytes_* directly, bypassing the
+// lexer/parser entirely, to check the GROWTH ALGORITHM itself against
+// its own documented contract: grow by whole `chunk`s (never exact-fit,
+// never doubling), never lose or corrupt already-written content across
+// a grow (sys_mremap with MREMAP_MAYMOVE may relocate the buffer).
+
+function main() : int32 {
+  mut results : bool[6];
+  mut status : uint8[7];
+  mut i : int32 := 0;
+  mut allPass : bool := true;
+  mut exitCode : int32 := 0;
+
+  mut buf : DynBytes := dynbytes_new(4);
+
+  // 0: fresh buffer matches its own constructor arguments exactly.
+  results[0] := buf.cap == 4 && buf.len == 0 && buf.chunk == 4 && buf.ptr != null;
+
+  // 1: filling exactly one chunk's worth must NOT trigger a grow.
+  dynbytes_push_byte(&buf, 10);
+  dynbytes_push_byte(&buf, 20);
+  dynbytes_push_byte(&buf, 30);
+  dynbytes_push_byte(&buf, 40);
+  results[1] := buf.cap == 4 && buf.len == 4;
+
+  // 2: the 5th push needs capacity 5; growing by whole chunks from 4
+  // (chunk=4) lands on 8, not 5 (exact-fit) -- this is the literal
+  // "new_cap := new_cap + chunk while new_cap < needed" loop.
+  dynbytes_push_byte(&buf, 50);
+  results[2] := buf.cap == 8 && buf.len == 5;
+
+  // 3: pushing up to 9 bytes total needs capacity 9; from 8 that's a
+  // SECOND whole-chunk step to 12 (4 -> 8 -> 12), never straight to 16
+  // the way capacity-doubling would land -- distinguishes the two
+  // growth policies precisely rather than by coincidence.
+  dynbytes_push_byte(&buf, 60);
+  dynbytes_push_byte(&buf, 70);
+  dynbytes_push_byte(&buf, 80);
+  dynbytes_push_byte(&buf, 90);
+  results[3] := buf.cap == 12 && buf.len == 9;
+
+  // 4: every byte written before EITHER grow is still exactly correct
+  // afterward -- the real content-preservation guarantee a relocating
+  // sys_mremap(..., MREMAP_MAYMOVE) has to uphold.
+  results[4] := buf.ptr[0] == 10 && buf.ptr[1] == 20 && buf.ptr[2] == 30 && buf.ptr[3] == 40 && buf.ptr[4] == 50 && buf.ptr[5] == 60 && buf.ptr[6] == 70 && buf.ptr[7] == 80 && buf.ptr[8] == 90;
+
+  // 5: ensure() for a size already satisfied is a true no-op (no
+  // shrink, no reallocation, capacity untouched).
+  dynbytes_ensure(&buf, 5);
+  results[5] := buf.cap == 12;
+
+  dynbytes_free(&buf);
+
+  while (i < 6) {
+    if (results[i]) {
+      status[i] := 49;
+    } else {
+      status[i] := 48;
+      allPass := false;
+    }
+    i := i + 1;
+  }
+  status[6] := 10;
+  sys_write(1, &status[0], 7);
+
+  if (!allPass) { exitCode := 1; }
+  return exitCode;
+}
+
+extern function sys_write(fd: int64, buf: *uint8, count: uint64) : int64;

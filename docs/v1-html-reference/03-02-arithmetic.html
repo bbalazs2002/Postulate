@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3.2 Arithmetic (+ - * / %) — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a><ul><li><a href="03-01-precedence-and-associativity.html">3.1 Precedence and associativity</a></li><li><a href="03-02-arithmetic.html" class="current" aria-current="page">3.2 Arithmetic (<code>+ - * / %</code>)</a></li><li><a href="03-03-exponentiation-and-roots.html">3.3 Exponentiation and roots (<code>**</code>, <code>_/</code>)</a></li><li><a href="03-04-bitwise-and-shift.html">3.4 Bitwise and shift (<code>&amp; | ^ &lt;&lt; &gt;&gt;</code>)</a></li><li><a href="03-05-comparison.html">3.5 Comparison (<code>== != &lt; &gt; &lt;= &gt;=</code>)</a></li><li><a href="03-06-logical-operators.html">3.6 Logical operators (<code>&amp;&amp; || ^^ !</code>)</a></li><li><a href="03-07-evaluation-order.html">3.7 Evaluation order</a></li><li><a href="03-08-untyped-constants.html">3.8 Untyped constants</a></li><li><a href="03-09-explicit-conversion-as.html">3.9 Explicit conversion (<code>as</code>)</a></li><li><a href="03-10-conversion-functions.html">3.10 Conversion functions</a></li><li><a href="03-11-struct-and-array-literals.html">3.11 Struct and array literals</a></li><li><a href="03-12-function-calls.html">3.12 Function calls</a></li><li><a href="03-13-lvalues.html">3.13 Lvalues</a></li></ul></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>3.2 Arithmetic (<code>+ - * / %</code>)</h1>
+<p>Both operands must have the same type, and the result has that type.
+<code>+ - * /</code> work on integers and floats; <code>%</code> on integers only. <code>+</code> and <code>-</code>
+also do pointer arithmetic (<a href="02-06-pointers.html">§2.6</a>). Unary <code>-</code> requires a <strong>signed</strong>
+integer or a signed float: negating an unsigned value is a type error.</p>
+<p><strong>Overflow wraps.</strong> Integer arithmetic is two's complement and silently
+wraps; this is permanent, defined behavior, and <code>-INT_MIN == INT_MIN</code>.
+The verifier additionally tries to prove that each operation does not
+overflow; when it succeeds, the compiler may optimize on that knowledge.
+When it cannot, the operation simply keeps wrapping semantics. (Widening
+the result is stricter, <a href="03-09-explicit-conversion-as.html">§3.9</a>.)</p>
+<p><strong>Division by zero is a compile error.</strong> For integer <code>/</code> and <code>%</code>, the
+divisor being non-zero is a proof obligation. There is no run-time trap.</p>
+<pre><code>function average(total : int32, count : int32) : int32 [
+  requires: count &gt; 0;       <span class="comment">// without this the division is an error</span>
+  ensures: true;
+] {
+  return total / count;
+}</code></pre>
+<p><em>Transitional, until the verifier exists:</em> a constant zero divisor is a
+compile error, and other divisors get a run-time check that stops the
+program.</p>
+<p>Signed <code>INT_MIN / -1</code> and <code>INT_MIN % -1</code> are defined to yield
+<code>INT_MIN</code>. <strong>Cost:</strong> where the verifier cannot rule that case out, the
+compiler inserts a run-time guard — <strong>two comparisons and a branch on
+every such signed division</strong>. (The current compiler does not yet insert
+it.) Float division follows <a href="02-04-floating-point-types.html">§2.4</a> and <a href="02-05-ufloat32-ufloat64-ufloat.html">§2.5</a>.</p>
+<div class="pager"><span>← <a href="03-01-precedence-and-associativity.html">3.1 Precedence and associativity</a></span><span><a href="03-03-exponentiation-and-roots.html">3.3 Exponentiation and roots (<code>**</code>, <code>_/</code>)</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

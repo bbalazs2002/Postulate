@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4.6 foreach — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a><ul><li><a href="04-01-declarations.html">4.1 Declarations</a></li><li><a href="04-02-assignment.html">4.2 Assignment</a></li><li><a href="04-03-increment-and-decrement.html">4.3 Increment and decrement</a></li><li><a href="04-04-if-elseif-else.html">4.4 <code>if</code> / <code>elseif</code> / <code>else</code></a></li><li><a href="04-05-loops-while-do-for.html">4.5 Loops: <code>while</code>, <code>do</code>, <code>for</code></a></li><li><a href="04-06-foreach.html" class="current" aria-current="page">4.6 <code>foreach</code></a></li><li><a href="04-07-break-and-continue.html">4.7 <code>break</code> and <code>continue</code></a></li><li><a href="04-08-return.html">4.8 <code>return</code></a></li><li><a href="04-09-expression-statement.html">4.9 Expression statement</a></li></ul></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>4.6 <code>foreach</code></h1>
+<pre><code>foreach_stmt ::= "foreach" "(" identifier "," "ref"? identifier "in" expr ")"
+                 loop_block block</code></pre>
+<pre><code>foreach (i, x in values) [ invariant: i &lt;= 64; ] {
+  total :+ x;
+}
+
+foreach (i, ref p in particles) [ invariant: i &lt;= 64; ] {
+  p.pos :+ p.vel * dt;
+}</code></pre>
+<p>The first variable is the <strong>index</strong> (always required), the second the
+element. Both are declared at the top of the function; the index may be
+any integer type able to hold the array length. In the by-value form the
+element has the element type and receives a copy; with <code>ref</code>, it is
+declared <code>*T</code> or <code>*const T</code> and points to the element. Note that swapping
+the two names is not detected when both types fit.</p>
+<p>It runs as:</p>
+<ol><li><code>i := 0</code></li><li>check invariant</li><li>if <code>i &lt; lengthof(arr)</code> is false, the loop ends</li><li><code>x := arr[i]</code> (or <code>p := &amp;arr[i]</code>)</li><li>run body</li><li><code>i := i + 1</code>, go to 2 (also after <code>continue</code>, not after <code>break</code>)</li></ol>
+<p>Rules:</p>
+<ul><li>Only arrays can be iterated. The by-value form also accepts an array
+expression that is not an lvalue (evaluated once). The <code>ref</code> form
+requires an lvalue.</li><li>Elements are read <strong>live</strong>, one per iteration; the array is not
+copied up front. The by-value form copies one element each time, which
+matters for large elements.</li><li>The body cannot modify the index or the element variable (nor pass
+them <code>ref</code>). Writing through <code>p</code> is allowed. After the loop they are
+ordinary variables again.</li><li><code>invariant</code> is mandatory; <code>decreases</code> and <code>endless;</code> are <strong>not
+allowed</strong> (termination is automatic).</li><li>Write the invariant in terms of the <strong>index and the array</strong>, not the
+element variable, which is not yet assigned when the invariant is
+first checked. The verifier knows <code>0 &lt;= i &lt;= lengthof(arr)</code> without
+being told.</li><li>After normal exit, <code>i == lengthof(arr)</code>, the element variable holds
+the last element (or <code>p == &amp;arr[lengthof(arr) - 1]</code>). After <code>break</code>,
+<code>i</code> is the index where it happened, so <code>i &lt; lengthof(arr)</code> is the
+"found it" test.</li><li>By-value iteration over owning elements is an error; use <code>ref</code> with
+<code>exchange(ref *p, null)</code> to take one out. The element pointer is a
+plain <code>*T</code> and cannot be freed.</li></ul>
+<div class="pager"><span>← <a href="04-05-loops-while-do-for.html">4.5 Loops: <code>while</code>, <code>do</code>, <code>for</code></a></span><span><a href="04-07-break-and-continue.html">4.7 <code>break</code> and <code>continue</code></a> →</span></div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,198 @@
+namespace \Main;
+// White-box test for two Sema.ptl algorithms, driven against a real
+// (hand-built, not read from a file) source buffer: compute_struct_
+// size's own field-reordering-by-alignment sort, and types_equal's
+// branch coverage. Needs a real (if minimal) Parser+Sema pair to get
+// actual parsed/declared AST nodes to inspect -- everything below
+// mirrors main.ptl's own setup, just for one file instead of a whole
+// FileSet. IMPORTANT (found the hard way, see the git history for this
+// file): the Parser's own `src` and Sema's `buffers[file_idx].bytes`
+// MUST be the exact same DynBytes -- Sema's own field-name/struct-name
+// lookups (`sym_src`, `find_struct_symbol`, ...) read source text back
+// out of `buffers[file_idx]`, so if the Parser were fed a SEPARATE
+// buffer instead, every one of those lookups reads uninitialized
+// memory and segfaults. main.ptl's own real setup never has two
+// buffers to accidentally mix up because it only ever has the one.
+use \Edsger\Dynamic::DynBytes;
+use \Edsger\Dynamic::dynbytes_new;
+use \Edsger\Dynamic::dynbytes_push_byte;
+use \Edsger\Lexer::Token;
+use \Edsger\Parser::ASTNode;
+use \Edsger\Parser::Parser;
+use \Edsger\Parser::ParseError;
+use \Edsger\Parser::dynnodepool_new;
+use \Edsger\Parser::dyntokens_new;
+use \Edsger\Parser::parse_program;
+use \Edsger\Sema::Sema;
+use \Edsger\Sema::FileBuf;
+use \Edsger\Sema::DynSymbols;
+use \Edsger\Sema::dynsymbols_new;
+use \Edsger\Sema::SemaError;
+use \Edsger\Sema::CastWarning;
+use \Edsger\Sema::OperatorOverload;
+use \Edsger\Sema::ShadowRule;
+use \Edsger\Sema::tokenize_all;
+use \Edsger\Sema::declare_program;
+use \Edsger\Sema::compute_all_struct_sizes;
+use \Edsger\Sema::types_equal;
+use \Edsger\Sema::sym_decl;
+use \Edsger\Lexer::sys_write;
+
+function main() : int32 {
+  mut results : bool[14];
+  mut status : uint8[15];
+  mut i : int32 := 0;
+  mut allPass : bool := true;
+  mut exitCode : int32 := 0;
+
+  // The program-to-be-parsed, hand-built as a byte buffer (the exact
+  // same shape a real source file's own DynBytes has): two structs
+  // (Padded's own field order is deliberately NOT best-fit, to make
+  // the reordering observable; OtherStruct exists purely to give
+  // types_equal a second, genuinely-different struct to compare
+  // against) and two functions whose parameter list is a grab-bag of
+  // every type shape types_equal needs to branch on.
+  mut src_text : char[331] := "namespace \\Main; struct Padded { a: uint8; b: int32; c: uint8; } struct OtherStruct { z: int32; } function voidFn() : void { return; } function typeProbe(t1: int32, t2: int, t3: int64, t4: uint32, t5: *int32, t6: *int64, t7: **int32, t8: bool, t9: char, t10: Padded, t11: Padded, t12: uint8, t13: OtherStruct) : int32 { return 0; }";
+
+  mut buffers_arr : FileBuf[24];
+  mut si : uint64 := 0;
+
+  mut parse_errors_arr : ParseError[8];
+  mut parser : Parser := Parser {
+    src := &buffers_arr[0].bytes,
+    src_len := 0,
+    toks := dyntokens_new(256),
+    tok_count := 0,
+    tok_idx := 0,
+    pool := dynnodepool_new(256),
+    panic := false,
+    had_error := false,
+    errors := &parse_errors_arr[0],
+    error_count := 0,
+    lex_error := false,
+    lex_error_tok := Token { kind := 0, offset := 0, length := 0 }
+  };
+
+  mut programs_arr : *ASTNode[24];
+  mut errors_arr : SemaError[64];
+  mut cast_warnings_arr : CastWarning[64];
+  mut operators_arr : OperatorOverload[64];
+  mut shadow_rules_arr : ShadowRule[32];
+  mut sema : Sema := Sema {
+    buffers := &buffers_arr,
+    programs := &programs_arr,
+    symbols := dynsymbols_new(16),
+    symbol_count := 0,
+    had_error := false,
+    err_node := null,
+    err_file_idx := 0,
+    err_kind := 0,
+    err_expected_type := null,
+    err_expected_file := 0,
+    errors := &errors_arr,
+    error_count := 0,
+    canon_int32 := null,
+    canon_int64 := null,
+    canon_char := null,
+    canon_bool := null,
+    canon_cstr := null,
+    canon_null := null,
+    canon_float64 := null,
+    canon_uintptr := null,
+    cast_warnings := &cast_warnings_arr,
+    cast_warning_count := 0,
+    operators := &operators_arr,
+    operator_count := 0,
+    shadow_rules := &shadow_rules_arr,
+    shadow_rule_count := 0
+  };
+
+  mut program : *ASTNode;
+  mut padded_decl : *ASTNode;
+  mut field1 : *ASTNode;
+  mut field2 : *ASTNode;
+  mut field3 : *ASTNode;
+  mut voidfn_decl : *ASTNode;
+  mut typeprobe_decl : *ASTNode;
+  mut p : *ASTNode;
+  mut t1 : *ASTNode; mut t2 : *ASTNode; mut t3 : *ASTNode; mut t4 : *ASTNode;
+  mut t5 : *ASTNode; mut t6 : *ASTNode; mut t7 : *ASTNode; mut t8 : *ASTNode;
+  mut t9 : *ASTNode; mut t10 : *ASTNode; mut t11 : *ASTNode; mut t12 : *ASTNode;
+  mut t13 : *ASTNode;
+  mut void_ty : *ASTNode;
+
+  buffers_arr[0].bytes := dynbytes_new(512);
+  while (si < 331) {
+    dynbytes_push_byte(&buffers_arr[0].bytes, src_text[si] as uint8);
+    si := si + 1;
+  }
+  parser.src_len := buffers_arr[0].bytes.len;
+
+  tokenize_all(&parser);
+  program := parse_program(&parser);
+  declare_program(&sema, program, 0);
+  compute_all_struct_sizes(&sema);
+
+  // ---- compute_struct_size's own reordering: Padded's fields were
+  // written a(uint8,1), b(int32,4), c(uint8,1) -- best-fit-by-alignment
+  // (descending align, then descending size, stable for ties) must
+  // relink them to b, a, c. ----
+  padded_decl := sym_decl(&sema, 0);
+  field1 := (*padded_decl).first_child;
+  field2 := (*field1).next_sibling;
+  field3 := (*field2).next_sibling;
+  results[0] := buffers_arr[0].bytes.ptr[(*field1).tok.offset] == 98 && buffers_arr[0].bytes.ptr[(*field2).tok.offset] == 97 && buffers_arr[0].bytes.ptr[(*field3).tok.offset] == 99;
+  results[1] := (*field3).next_sibling == null;
+  results[2] := sema.symbols.ptr[0].size == 8 && sema.symbols.ptr[0].align == 4;
+
+  // ---- pull every probe type node out of typeProbe's own parameter
+  // list, and voidFn's own return type, then exercise types_equal ----
+  p := (*program).first_child;   // NAMESPACE_DECL
+  p := (*p).next_sibling;        // struct Padded
+  p := (*p).next_sibling;        // struct OtherStruct
+  voidfn_decl := (*p).next_sibling;
+  typeprobe_decl := (*voidfn_decl).next_sibling;
+
+  p := (*typeprobe_decl).first_child;
+  t1 := (*p).data_type; p := (*p).next_sibling;
+  t2 := (*p).data_type; p := (*p).next_sibling;
+  t3 := (*p).data_type; p := (*p).next_sibling;
+  t4 := (*p).data_type; p := (*p).next_sibling;
+  t5 := (*p).data_type; p := (*p).next_sibling;
+  t6 := (*p).data_type; p := (*p).next_sibling;
+  t7 := (*p).data_type; p := (*p).next_sibling;
+  t8 := (*p).data_type; p := (*p).next_sibling;
+  t9 := (*p).data_type; p := (*p).next_sibling;
+  t10 := (*p).data_type; p := (*p).next_sibling;
+  t11 := (*p).data_type; p := (*p).next_sibling;
+  t12 := (*p).data_type; p := (*p).next_sibling;
+  t13 := (*p).data_type;
+  void_ty := (*voidfn_decl).data_type;
+
+  results[3] := types_equal(&sema, t1, 0, t2, 0) == true;
+  results[4] := types_equal(&sema, t1, 0, t3, 0) == false;
+  results[5] := types_equal(&sema, t1, 0, t4, 0) == false;
+  results[6] := types_equal(&sema, t5, 0, t6, 0) == false;
+  results[7] := types_equal(&sema, t5, 0, t7, 0) == false;
+  results[8] := types_equal(&sema, t8, 0, t8, 0) == true;
+  results[9] := types_equal(&sema, t8, 0, t1, 0) == false;
+  results[10] := types_equal(&sema, t9, 0, t12, 0) == false;
+  results[11] := types_equal(&sema, t10, 0, t11, 0) == true;
+  results[12] := types_equal(&sema, t10, 0, t13, 0) == false;
+  results[13] := types_equal(&sema, void_ty, 0, t1, 0) == false;
+
+  while (i < 14) {
+    if (results[i]) {
+      status[i] := 49;
+    } else {
+      status[i] := 48;
+      allPass := false;
+    }
+    i := i + 1;
+  }
+  status[14] := 10;
+  sys_write(1, &status[0], 15);
+
+  if (!allPass) { exitCode := 1; }
+  return exitCode;
+}

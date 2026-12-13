@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.6 Pointers — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a><ul><li><a href="02-01-integer-types.html">2.1 Integer types</a></li><li><a href="02-02-bool.html">2.2 <code>bool</code></a></li><li><a href="02-03-char-and-rune.html">2.3 <code>char</code> and <code>rune</code></a></li><li><a href="02-04-floating-point-types.html">2.4 Floating-point types</a></li><li><a href="02-05-ufloat32-ufloat64-ufloat.html">2.5 <code>ufloat32</code>, <code>ufloat64</code>, <code>ufloat</code></a></li><li><a href="02-06-pointers.html" class="current" aria-current="page">2.6 Pointers</a></li><li><a href="02-07-owning-pointers-own-t.html">2.7 Owning pointers: <code>own *T</code></a></li><li><a href="02-08-keep-pointers-that-outlive-the-call.html">2.8 <code>keep</code>: pointers that outlive the call</a></li><li><a href="02-09-resource-types.html">2.9 Resource types</a></li><li><a href="02-10-arrays.html">2.10 Arrays</a></li><li><a href="02-11-sizes-lengths-and-bounds-checking.html">2.11 Sizes, lengths and bounds checking</a></li><li><a href="02-12-structs.html">2.12 Structs</a></li><li><a href="02-13-strings.html">2.13 Strings</a></li><li><a href="02-14-enums.html">2.14 Enums</a></li><li><a href="02-15-function-types.html">2.15 Function types</a></li><li><a href="02-16-generic-types-and-functions.html">2.16 Generic types and functions</a></li><li><a href="02-17-type-classes.html">2.17 Type classes</a></li><li><a href="02-18-type-equality-and-conversion.html">2.18 Type equality and conversion</a></li><li><a href="02-19-values-with-invariants-and-raw-memory.html">2.19 Values with invariants, and raw memory</a></li></ul></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>2.6 Pointers</h1>
+<p><code>*T</code> holds the address of a <code>T</code>. A pointer has the platform's address
+width; use <code>sizeof</code> rather than assuming 8.</p>
+<p><code>&amp;x</code> takes the address of an lvalue, <code>*p</code> dereferences. <code>null</code> points
+nowhere.</p>
+<h3 id="pointer-arithmetic">Pointer arithmetic</h3>
+<p>For <code>p : *T</code> (<code>T</code> not <code>void</code>) and an integer <code>n</code>:</p>
+<div class="table"><table><thead><tr><th>Expression</th><th>Result</th><th>Meaning</th></tr></thead><tbody><tr><td><code>p + n</code></td><td><code>*T</code></td><td><code>n * sizeof(T)</code> bytes forward</td></tr><tr><td><code>p - n</code></td><td><code>*T</code></td><td><code>n * sizeof(T)</code> bytes backward</td></tr><tr><td><code>p1 - p2</code></td><td><code>int64</code></td><td>number of <code>T</code> elements between them; same <code>T</code> required</td></tr><tr><td><code>p[i]</code></td><td><code>T</code></td><td>the same as <code>*(p + i)</code></td></tr></tbody></table></div>
+<p>The pointer is always the <strong>left</strong> operand: <code>n + p</code> and <code>i[p]</code> are type
+errors, as is <code>p1 + p2</code>.</p>
+<p>There is no run-time bounds checking. An out-of-range access is
+undefined behavior (see <a href="02-11-sizes-lengths-and-bounds-checking.html">§2.11</a> for the opt-in checked build).</p>
+<p><strong>Prefer pointer arithmetic over integer round trips.</strong> Computing an
+address by converting a pointer to <code>uintptr</code>, adding to the integer and
+converting back hides from the optimizer which object the result points
+into. Go through <code>uintptr</code> only for addresses that are opaque or come
+from outside the program.</p>
+<h3 id="comparing-pointers">Comparing pointers</h3>
+<p><code>== != &lt; &gt; &lt;= &gt;=</code> work between <strong>any</strong> two pointer types, not only two
+<code>*T</code>. This is the single exception to the same-type rule.</p>
+<h3 id="const-t"><code>*const T</code></h3>
+<p><code>const</code> in a type means the <strong>pointee</strong> is read-only; <code>const</code> before a
+name means the <strong>binding</strong> cannot be reassigned.</p>
+<div class="table"><table><thead><tr><th>Declaration</th><th>Can reassign <code>p</code>?</th><th>Can write <code>*p</code>?</th></tr></thead><tbody><tr><td><code>mut p : *T</code></td><td>yes</td><td>yes</td></tr><tr><td><code>const p : *T</code></td><td>no</td><td>yes</td></tr><tr><td><code>mut p : *const T</code></td><td>yes</td><td>no</td></tr><tr><td><code>const p : *const T</code></td><td>no</td><td>no</td></tr></tbody></table></div>
+<p><strong><code>*T</code> converts to <code>*const T</code> implicitly</strong> — when passed to a function,
+assigned, used as an initializer or returned. Nothing is written at the
+call site; the conversion only removes a right. This is the only
+implicit conversion in the language.</p>
+<pre><code>function print_all(data : *const int32, n : uint64) : void [
+  requires: true;
+  ensures: true;
+] { ... }
+
+mut buf : *int32;
+...
+print_all(buf, count);      <span class="comment">// buf is converted to *const int32 implicitly</span></code></pre>
+<p><strong><code>*const T</code> never converts back to <code>*T</code></strong>, neither with <code>as</code> nor with
+<code>reinterpret</code>. (One trusted assumption remains, <a href="07-11-trusted-assumptions.html">§7.11</a>.) Taking the
+address of a <code>const</code> binding, or of any field or element inside it,
+yields a <code>*const T</code>.</p>
+<h3 id="member-access-through-a-pointer">Member access through a pointer</h3>
+<p><code>.</code>, <code>-&gt;</code> and <code>[]</code> all dereference one level automatically, so
+<code>p-&gt;field</code>, <code>p.field</code> and <code>(*p).field</code> mean the same thing.</p>
+<h3 id="void"><code>*void</code></h3>
+<p><code>*void</code> is a pointer with no pointee type, used for type-erased memory
+(such as a fresh allocation).</p>
+<ul><li><code>void</code> may appear only after <code>*</code>, or as a function's return type.
+Nothing else can be declared <code>void</code>.</li><li><code>*p</code> on a <code>*void</code> is a type error, and so is arithmetic. Obtain a
+concrete pointer type first, with <code>reinterpret</code> (<a href="03-10-conversion-functions.html">§3.10</a>):
+<code>*reinterpret::&lt;*int32&gt;(p)</code>.</li><li><code>*void</code> compares with any pointer and with <code>null</code>.</li></ul>
+<div class="pager"><span>← <a href="02-05-ufloat32-ufloat64-ufloat.html">2.5 <code>ufloat32</code>, <code>ufloat64</code>, <code>ufloat</code></a></span><span><a href="02-07-owning-pointers-own-t.html">2.7 Owning pointers: <code>own *T</code></a> →</span></div>
+</main>
+</div>
+</body>
+</html>

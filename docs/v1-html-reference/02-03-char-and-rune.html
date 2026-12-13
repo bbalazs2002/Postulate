@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.3 char and rune — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a><ul><li><a href="02-01-integer-types.html">2.1 Integer types</a></li><li><a href="02-02-bool.html">2.2 <code>bool</code></a></li><li><a href="02-03-char-and-rune.html" class="current" aria-current="page">2.3 <code>char</code> and <code>rune</code></a></li><li><a href="02-04-floating-point-types.html">2.4 Floating-point types</a></li><li><a href="02-05-ufloat32-ufloat64-ufloat.html">2.5 <code>ufloat32</code>, <code>ufloat64</code>, <code>ufloat</code></a></li><li><a href="02-06-pointers.html">2.6 Pointers</a></li><li><a href="02-07-owning-pointers-own-t.html">2.7 Owning pointers: <code>own *T</code></a></li><li><a href="02-08-keep-pointers-that-outlive-the-call.html">2.8 <code>keep</code>: pointers that outlive the call</a></li><li><a href="02-09-resource-types.html">2.9 Resource types</a></li><li><a href="02-10-arrays.html">2.10 Arrays</a></li><li><a href="02-11-sizes-lengths-and-bounds-checking.html">2.11 Sizes, lengths and bounds checking</a></li><li><a href="02-12-structs.html">2.12 Structs</a></li><li><a href="02-13-strings.html">2.13 Strings</a></li><li><a href="02-14-enums.html">2.14 Enums</a></li><li><a href="02-15-function-types.html">2.15 Function types</a></li><li><a href="02-16-generic-types-and-functions.html">2.16 Generic types and functions</a></li><li><a href="02-17-type-classes.html">2.17 Type classes</a></li><li><a href="02-18-type-equality-and-conversion.html">2.18 Type equality and conversion</a></li><li><a href="02-19-values-with-invariants-and-raw-memory.html">2.19 Values with invariants, and raw memory</a></li></ul></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>2.3 <code>char</code> and <code>rune</code></h1>
+<p><strong><code>char</code></strong> is one byte of text, unsigned (0–255). It is a <strong>distinct
+type</strong> from <code>uint8</code>: same size, but neither converts to the other
+implicitly.</p>
+<p><strong><code>rune</code></strong> is one Unicode code point, a 4-byte signed scalar, distinct
+from <code>int32</code>. An integer literal can take the type <code>rune</code>
+(<code>mut r : rune := 65;</code>), and so can any character literal.</p>
+<p>Neither type has arithmetic of its own — <code>&#x27;a&#x27; + 1</code> is a type error.
+Cast to an integer type, compute, and cast back:</p>
+<pre><code>function next_letter(c : char) : char [
+  requires: true;
+  ensures: true;
+] {
+  mut code : uint8;
+  code := c as uint8;
+  code := code + 1;
+  return code as char;
+}</code></pre>
+<p>A <code>char</code> is one <strong>byte</strong> of UTF-8, not necessarily one character: ASCII
+characters take one <code>char</code>, everything else takes several. Use <code>rune</code>
+when you need to work with whole code points. Writing runes to a file
+or console requires encoding them back to UTF-8, which is standard
+library work.</p>
+<div class="pager"><span>← <a href="02-02-bool.html">2.2 <code>bool</code></a></span><span><a href="02-04-floating-point-types.html">2.4 Floating-point types</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

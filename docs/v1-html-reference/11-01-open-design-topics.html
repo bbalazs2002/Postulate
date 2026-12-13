@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11.1 Open design topics — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a><ul><li><a href="11-01-open-design-topics.html" class="current" aria-current="page">11.1 Open design topics</a></li><li><a href="11-02-excluded-or-deferred.html">11.2 Excluded or deferred</a></li></ul></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>11.1 Open design topics</h1>
+<p><strong>Queued for design:</strong></p>
+<ul><li>error handling (something like <code>try</code>/<code>catch</code>);</li><li>quantifiers in contracts — they must be able to state that stored
+pointers are valid and that every element of an array is <code>null</code>, and
+they enable laws for operators and type classes;</li><li>variadic functions (aimed at a type-checked <code>printf</code>);</li><li>a mutex that <strong>contains</strong> the data it protects (<code>Mutex&lt;Queue&gt;</code>), to be
+revisited when the standard library is designed.</li></ul>
+<p><strong>Details still open:</strong></p>
+<ul><li>declaration syntax of conditional implementations and of a type class
+requiring another;</li><li>whether a top-level operator declaration counts towards a type class,
+or the operators must be written inside the <code>implement</code> block;</li><li>whether the member signatures of a type class can carry contracts;</li><li>the exact interface of the standard library: allocation and <code>free</code> for
+<code>own *T</code>, threads and locks.</li></ul>
+<div class="pager"><span>← <a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></span><span><a href="11-02-excluded-or-deferred.html">11.2 Excluded or deferred</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

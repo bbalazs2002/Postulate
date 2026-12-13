@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>9 Complete grammar (EBNF) — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html" class="current" aria-current="page">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>9 Complete grammar (EBNF)</h1>
+<pre><code>/* --- Files --- */
+program         ::= namespace_decl directive* use_decl* top_level_decl+
+namespace_decl  ::= "namespace" fqn ";"
+fqn             ::= "\" identifier ("\" identifier)*
+directive       ::= ("@autoload" | "@shadow")
+                    "(" pure_string_literal "," pure_string_literal
+                    ("," ("verified" | "unverified"))? ")" ";"
+                  | ("@std" | "@allow_extern" | "@allow_syscall")
+                    "(" pure_string_literal ")" ";"
+use_decl        ::= "use" fqn ("::" (use_spec | "{" use_spec ("," use_spec)* "}")
+                              | "as" identifier)? ";"
+use_spec        ::= identifier ("as" identifier)?
+
+/* --- Declarations --- */
+top_level_decl  ::= function_decl | struct_decl | enum_decl | extern_decl
+                  | asm_decl | free_decl | operator_decl
+                  | typeclass_decl | implement_decl
+struct_decl     ::= "resource"? "struct" identifier type_params?
+                    "{" field_decl+ "}"
+field_decl      ::= identifier ":" type ";"
+enum_decl       ::= "enum" identifier ":" type "{" variant ("," variant)* "}"
+variant         ::= identifier (":=" "-"? integer_literal)?
+function_decl   ::= "pure"? "function" identifier type_params? "(" params? ")"
+                    ":" return_type contract_block func_block
+extern_decl     ::= "pure"? "extern" "function" identifier "(" params? ")"
+                    ":" return_type contract_block ";"
+asm_decl        ::= "asm" "(" pure_string_literal ")" "function" identifier
+                    "(" params? ")" ":" return_type contract_block asm_body
+asm_body        ::= "{" ("in" asm_in ("," asm_in)* ";")?
+                    ("out" pure_string_literal "-&gt;" identifier ";")*
+                    "clobber" ("none" | pure_string_literal
+                               ("," pure_string_literal)*) ";"
+                    (pure_string_literal ";")+ "}"
+asm_in          ::= pure_string_literal ":=" expr
+free_decl       ::= "free" "(" identifier ":" type ")" ":" return_type
+                    contract_block func_block
+operator_decl   ::= "pure" "operator" op_symbol "(" param "," param ")" ":" "bool"
+                    (contract_block func_block | "=" "derived" ";")
+op_symbol       ::= "==" | "!=" | "&lt;" | "&gt;" | "&lt;=" | "&gt;="
+typeclass_decl  ::= "typeclass" identifier "&lt;" identifier "&gt;"
+                    (":" name ("+" name)*)? "{" member_sig+ "}"
+member_sig      ::= "pure"? ("function" identifier | "operator" op_symbol)
+                    "(" params? ")" ":" return_type ";"
+implement_decl  ::= "implement" type_params? name "&lt;" type "&gt;"
+                    "{" (function_decl | operator_decl)+ "}"
+type_params     ::= "&lt;" type_param ("," type_param)* "&gt;"
+type_param      ::= identifier (":" name ("+" name)*)?
+params          ::= param ("," param)*
+param           ::= ("ref" "const"? | "keep")? identifier ":" type
+return_type     ::= type | "void"
+
+/* --- Contracts --- */
+contract_block  ::= "[" contract_clause+ "]"
+loop_block      ::= "[" loop_clause+ "]"
+contract_clause ::= ("requires" | "ensures" | "decreases"
+                    | "terminal" | "endless") ":" expr ";"
+loop_clause     ::= ("invariant" | "decreases") ":" expr ";"
+                  | "endless" ";"
+
+/* --- Statements --- */
+func_block      ::= "{" decl* stmt* "}"
+block           ::= "{" stmt* "}"
+decl            ::= ("mut" | "const") identifier ":" type (":=" expr)? ";"
+stmt            ::= assign_stmt | incdec_stmt | if_stmt | while_stmt | do_stmt
+                  | for_stmt | foreach_stmt | return_stmt | break_stmt
+                  | continue_stmt | expr_stmt
+assign_stmt     ::= assign_pair ("," assign_pair)* ";"
+assign_pair     ::= lvalue assign_op expr
+assign_op       ::= ":=" | ":+" | ":-" | ":*" | ":/"
+                  | ":&amp;" | ":|" | ":^" | ":&amp;&amp;" | ":||" | ":^^"
+incdec          ::= "++" lvalue | lvalue "++" | "--" lvalue | lvalue "--"
+incdec_stmt     ::= incdec ";"
+if_stmt         ::= "if" "(" expr ")" block
+                    ("elseif" "(" expr ")" block)* ("else" block)?
+while_stmt      ::= "while" "(" expr ")" loop_block block
+do_stmt         ::= "do" loop_block block "while" "(" expr ")" ";"
+for_stmt        ::= "for" "(" for_init? ";" expr ";" for_step? ")" loop_block block
+for_init        ::= assign_pair ("," assign_pair)*
+for_step        ::= assign_pair ("," assign_pair)* | incdec
+foreach_stmt    ::= "foreach" "(" identifier "," "ref"? identifier "in" expr ")"
+                    loop_block block
+return_stmt     ::= "return" expr? ";"
+break_stmt      ::= "break" ";"
+continue_stmt   ::= "continue" ";"
+expr_stmt       ::= expr ";"
+
+/* --- Expressions --- */
+expr            ::= logic_or
+logic_or        ::= logic_xor ("||" logic_xor)*
+logic_xor       ::= logic_and ("^^" logic_and)*
+logic_and       ::= comparison ("&amp;&amp;" comparison)*
+comparison      ::= bit_or (("==" | "!=" | "&lt;" | "&gt;" | "&lt;=" | "&gt;=") bit_or)?
+bit_or          ::= bit_xor ("|" bit_xor)*
+bit_xor         ::= bit_and ("^" bit_and)*
+bit_and         ::= shift ("&amp;" shift)*
+shift           ::= additive (("&lt;&lt;" | "&gt;&gt;") additive)*
+additive        ::= multiplicative (("+" | "-") multiplicative)*
+multiplicative  ::= exponent (("*" | "/" | "%") exponent)*
+exponent        ::= cast (("**" | "_/") exponent)?
+cast            ::= unary ("as" type)*
+unary           ::= ("!" | "-" | "&amp;" | "*") unary | postfix
+postfix         ::= primary postfix_op*
+postfix_op      ::= "[" expr "]" | ("." | "-&gt;") identifier
+                  | ("::" "&lt;" type ("," type)* "&gt;")? "(" args? ")"
+primary         ::= struct_literal | array_literal | enum_variant | name
+                  | literal | sizeof_expr | lengthof_expr | "(" expr ")"
+name            ::= identifier ("::" identifier)?
+enum_variant    ::= (identifier "::")? identifier "::" identifier
+args            ::= arg ("," arg)*
+arg             ::= ("ref" "const"? | "keep")? expr
+struct_literal  ::= name "{" field_init ("," field_init)* "}"
+field_init      ::= identifier ":=" expr
+array_literal   ::= "{" expr ("," expr)* "}"
+sizeof_expr     ::= "sizeof" "(" (type | expr) ")"
+lengthof_expr   ::= "lengthof" "(" (type | expr) ")"
+lvalue          ::= "*" lvalue
+                  | (identifier | "(" lvalue ")")
+                    ("[" expr "]" | ("." | "-&gt;") identifier)*
+
+/* --- Types --- */
+type            ::= "resource" name
+                  | "own"? "*" "const"? base_type array_suffix
+                  | "own"? "*" "const"? "void"
+                  | "own"? "*" "const"? type
+                  | base_type array_suffix
+                  | function_type
+                  | "(" type ")"
+                  | base_type
+array_suffix    ::= ("[" integer_literal "]")+
+function_type   ::= "pure"? "(" params? ")" "-&gt;" return_type
+base_type       ::= "int8" | "int16" | "int" | "int32" | "int64"
+                  | "uint8" | "uint16" | "uint" | "uint32" | "uint64" | "uintptr"
+                  | "bool" | "char" | "rune"
+                  | "float32" | "float64" | "float"
+                  | "ufloat32" | "ufloat64" | "ufloat"
+                  | name ("&lt;" type ("," type)* "&gt;")?
+
+/* --- Lexical --- */
+identifier      ::= letter (letter | digit | "_")*
+letter          ::= "a".."z" | "A".."Z"
+digit           ::= "0".."9"
+value_digit     ::= "0".."9" | "a".."f" | "A".."F"
+literal         ::= integer_literal | float_literal | char_literal
+                  | string_literal | "true" | "false" | "null"
+integer_literal ::= digit+ | digit+ "n" value_digit+
+float_literal   ::= digit+ "." digit+ exponent_part?
+                  | digit+ "n" value_digit+ "." value_digit+ exponent_part?
+exponent_part   ::= ("e" | "E" | "p" | "P") ("+" | "-")? digit+
+char_literal    ::= "'" (char_body | escape_seq) "'"
+string_literal  ::= '"' (char_body | escape_seq)* '"'
+pure_string_literal ::= '"' raw_char* '"'
+raw_char        ::= any byte except '"' and a newline
+escape_seq      ::= "\" ("n" | "t" | "r" | "0" | "\" | "'" | '"')
+line_comment    ::= "//" any_char_except_newline*
+block_comment   ::= "/*" (block_comment | any_char)* "*/"</code></pre>
+<p><strong>Reading notes.</strong></p>
+<ul><li>Alternatives are tried in the order written; the first match wins.
+This is why <code>*Node[3]</code> is an array of pointers.</li><li>The assignment target must be an <code>lvalue</code>.</li><li><code>p</code> / <code>P</code> is the exponent marker only for base 16, <code>e</code> / <code>E</code> for every
+other base.</li><li><code>&gt;&gt;</code> closing two generic argument lists is read as two <code>&gt;</code>.</li></ul>
+<div class="pager"><span>← <a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></span><span><a href="10-standard-library.html">10 Standard library</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

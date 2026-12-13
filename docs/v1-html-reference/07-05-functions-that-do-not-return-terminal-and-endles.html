@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7.5 Functions that do not return: terminal and endless — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a><ul><li><a href="07-01-clauses.html">7.1 Clauses</a></li><li><a href="07-02-what-a-clause-may-contain.html">7.2 What a clause may contain</a></li><li><a href="07-03-loop-invariants.html">7.3 Loop invariants</a></li><li><a href="07-04-decreases-and-termination.html">7.4 <code>decreases</code> and termination</a></li><li><a href="07-05-functions-that-do-not-return-terminal-and-endles.html" class="current" aria-current="page">7.5 Functions that do not return: <code>terminal</code> and <code>endless</code></a></li><li><a href="07-06-build-modes.html">7.6 Build modes</a></li><li><a href="07-07-old-and-result.html">7.7 <code>old(...)</code> and <code>result</code></a></li><li><a href="07-08-requires-as-an-expression.html">7.8 <code>requires</code> as an expression</a></li><li><a href="07-09-last.html">7.9 <code>last(...)</code></a></li><li><a href="07-10-what-the-verifier-checks-without-being-asked.html">7.10 What the verifier checks without being asked</a></li><li><a href="07-11-trusted-assumptions.html">7.11 Trusted assumptions</a></li><li><a href="07-12-proof-rules.html">7.12 Proof rules</a></li><li><a href="07-13-why3.html">7.13 Why3</a></li></ul></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>7.5 Functions that do not return: <code>terminal</code> and <code>endless</code></h1>
+<p>By default a function must return. Two clauses relax this, both <strong>false
+unless stated</strong>:</p>
+<ul><li><strong><code>terminal: C;</code></strong> — if <code>C</code> held on entry, the function may end the
+thread or process instead of returning.</li><li><strong><code>endless: C;</code></strong> — if <code>C</code> held on entry, the function may run forever.</li></ul>
+<p><code>C</code> uses the same vocabulary as <code>requires</code>: the parameters and their
+entry values. <code>ensures</code> describes only normal return.</p>
+<pre><code>function parse_digit(c : char) : uint8 [
+  requires: true;
+  ensures: result &lt;= 9;
+  terminal: (c as uint8) &lt; 48 || (c as uint8) &gt; 57;
+] {
+  mut code : uint8;
+  code := c as uint8;
+  if (code &lt; 48 || code &gt; 57) { panic(); }
+  return code - 48;
+}
+
+function idle() : void [
+  requires: true;
+  ensures: false;
+  endless: true;
+] {
+  while (true) [ invariant: true; endless; ] {
+    wait_for_interrupt();
+  }
+}</code></pre>
+<ul><li>A call that may not return must either be proven unable to terminate
+here, or be covered by the caller's own <code>terminal</code>/<code>endless</code> condition.</li><li>A loop may say <code>endless;</code> instead of <code>decreases</code>, only where the
+function's <code>endless</code> condition held on entry. Its invariant and all
+other obligations still apply.</li><li><code>pure</code> functions may have neither clause.</li><li><code>ensures: false;</code> states that the function never returns; code after
+calling it is unreachable.</li><li>Failures that depend on the environment, such as running out of
+memory, are declared with <code>terminal: true;</code>.</li></ul>
+<p>The library's <code>panic</code> and <code>exit</code> have the contract <code>requires: true;
+ensures: false; terminal: true;</code>.</p>
+<div class="pager"><span>← <a href="07-04-decreases-and-termination.html">7.4 <code>decreases</code> and termination</a></span><span><a href="07-06-build-modes.html">7.6 Build modes</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

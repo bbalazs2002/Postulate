@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.19 Values with invariants, and raw memory — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a><ul><li><a href="02-01-integer-types.html">2.1 Integer types</a></li><li><a href="02-02-bool.html">2.2 <code>bool</code></a></li><li><a href="02-03-char-and-rune.html">2.3 <code>char</code> and <code>rune</code></a></li><li><a href="02-04-floating-point-types.html">2.4 Floating-point types</a></li><li><a href="02-05-ufloat32-ufloat64-ufloat.html">2.5 <code>ufloat32</code>, <code>ufloat64</code>, <code>ufloat</code></a></li><li><a href="02-06-pointers.html">2.6 Pointers</a></li><li><a href="02-07-owning-pointers-own-t.html">2.7 Owning pointers: <code>own *T</code></a></li><li><a href="02-08-keep-pointers-that-outlive-the-call.html">2.8 <code>keep</code>: pointers that outlive the call</a></li><li><a href="02-09-resource-types.html">2.9 Resource types</a></li><li><a href="02-10-arrays.html">2.10 Arrays</a></li><li><a href="02-11-sizes-lengths-and-bounds-checking.html">2.11 Sizes, lengths and bounds checking</a></li><li><a href="02-12-structs.html">2.12 Structs</a></li><li><a href="02-13-strings.html">2.13 Strings</a></li><li><a href="02-14-enums.html">2.14 Enums</a></li><li><a href="02-15-function-types.html">2.15 Function types</a></li><li><a href="02-16-generic-types-and-functions.html">2.16 Generic types and functions</a></li><li><a href="02-17-type-classes.html">2.17 Type classes</a></li><li><a href="02-18-type-equality-and-conversion.html">2.18 Type equality and conversion</a></li><li><a href="02-19-values-with-invariants-and-raw-memory.html" class="current" aria-current="page">2.19 Values with invariants, and raw memory</a></li></ul></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>2.19 Values with invariants, and raw memory</h1>
+<p>Some types allow only certain bit patterns: <code>bool</code> (0 or 1), enums,
+<code>ufloat</code>, function values, <code>own *T</code>, and any struct or array containing
+one of them. The verifier tracks whether memory read as such a type is
+<strong>known to hold a valid value</strong>:</p>
+<ul><li>writing through a correctly typed lvalue makes it known;</li><li>any other write to the same memory (through a differently typed
+pointer, or raw input read into a buffer) makes it unknown;</li><li>fresh memory is unknown;</li><li><strong>reading requires proof</strong>; an unprovable read is a compile error.</li></ul>
+<p>This is checked at compile time and adds no run-time code. Validate raw
+data as an integer first, then convert:</p>
+<pre><code>enum Kind : uint8 { Ping := 1, Data := 2 }
+
+function handle(buf : *uint8) : void [
+  requires: true;
+  ensures: true;
+] {
+  mut raw : uint8;
+  mut k : Kind;
+  mut kp : *Kind;
+  raw := *buf;
+  if (raw == 1 || raw == 2) {
+    k := narrow::&lt;Kind&gt;(raw);            <span class="comment">// provably a variant</span>
+    if (k == Kind::Ping) { ... }
+  }
+  kp := reinterpret::&lt;*Kind&gt;(buf);       <span class="comment">// allowed</span>
+  if (*kp == Kind::Data) { ... }         <span class="comment">// error: validity not proven</span>
+}</code></pre>
+<p>Integers, <code>char</code>, <code>float32</code>/<code>float64</code> and plain pointers accept any bit
+pattern and need no proof.</p>
+<div class="pager"><span>← <a href="02-18-type-equality-and-conversion.html">2.18 Type equality and conversion</a></span><span><a href="03-expressions.html">3 Expressions</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

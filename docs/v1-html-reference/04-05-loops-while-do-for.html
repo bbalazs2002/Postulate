@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4.5 Loops: while, do, for — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a><ul><li><a href="04-01-declarations.html">4.1 Declarations</a></li><li><a href="04-02-assignment.html">4.2 Assignment</a></li><li><a href="04-03-increment-and-decrement.html">4.3 Increment and decrement</a></li><li><a href="04-04-if-elseif-else.html">4.4 <code>if</code> / <code>elseif</code> / <code>else</code></a></li><li><a href="04-05-loops-while-do-for.html" class="current" aria-current="page">4.5 Loops: <code>while</code>, <code>do</code>, <code>for</code></a></li><li><a href="04-06-foreach.html">4.6 <code>foreach</code></a></li><li><a href="04-07-break-and-continue.html">4.7 <code>break</code> and <code>continue</code></a></li><li><a href="04-08-return.html">4.8 <code>return</code></a></li><li><a href="04-09-expression-statement.html">4.9 Expression statement</a></li></ul></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>4.5 Loops: <code>while</code>, <code>do</code>, <code>for</code></h1>
+<p>Every loop carries a <strong>clause block</strong> <code>[ ... ]</code> immediately before its
+body, with at least one <code>invariant</code> and at least one <code>decreases</code> (or
+<code>endless;</code>, <a href="07-05-functions-that-do-not-return-terminal-and-endles.html">§7.5</a>). See <a href="07-03-loop-invariants.html">§7.3</a> and <a href="07-04-decreases-and-termination.html">§7.4</a>.</p>
+<pre><code>while_stmt ::= "while" "(" expr ")" loop_block block
+do_stmt    ::= "do" loop_block block "while" "(" expr ")" ";"
+for_stmt   ::= "for" "(" for_init? ";" expr ";" for_step? ")" loop_block block
+for_init   ::= assign_pair ("," assign_pair)*
+for_step   ::= assign_pair ("," assign_pair)*
+             | "++" lvalue | lvalue "++" | "--" lvalue | lvalue "--"
+loop_block ::= "[" loop_clause+ "]"</code></pre>
+<p><strong>Execution order.</strong> The invariant is always checked <strong>immediately
+before the condition</strong>, with nothing in between, and <code>decreases</code> is
+measured at the same point.</p>
+<div class="table"><table><thead><tr><th>Step</th><th><code>while</code></th><th><code>do</code></th><th><code>for</code></th></tr></thead><tbody><tr><td>1</td><td>check invariant</td><td>run body</td><td>run init (once)</td></tr><tr><td>2</td><td>evaluate condition; if false, the loop ends</td><td>check invariant</td><td>check invariant</td></tr><tr><td>3</td><td>run body, go to 1</td><td>evaluate condition; if true, go to 1</td><td>evaluate condition; if false, the loop ends</td></tr><tr><td>4</td><td></td><td></td><td>run body</td></tr><tr><td>5</td><td></td><td></td><td>run step, go to 2</td></tr><tr><td><code>continue</code> goes to</td><td>1</td><td>2</td><td>5</td></tr></tbody></table></div>
+<p><code>break</code> ends the loop at once: no step, no further checks. A <code>do</code> loop
+checks no invariant before its body has run once.</p>
+<pre><code>i := 0;
+while (i &lt; 10) [
+  invariant: i &gt;= 0 &amp;&amp; i &lt;= 10;
+  decreases: 10 - i;
+] {
+  i++;
+}
+
+do [ invariant: true; decreases: n; ] {
+  n :- 1;
+} while (n &gt; 0);              <span class="comment">// needs n &gt; 0 before the loop</span>
+
+for (i := 0; i &lt; 10; i++) [ invariant: i &lt;= 10; decreases: 10 - i; ] {
+  total :+ i;
+}</code></pre>
+<p>A <code>for</code> header only <strong>assigns</strong> variables declared at the top of the
+function, so the loop variable keeps its value after the loop. Commas in
+the header mean simultaneous assignment, nothing else. The condition is
+mandatory.</p>
+<div class="pager"><span>← <a href="04-04-if-elseif-else.html">4.4 <code>if</code> / <code>elseif</code> / <code>else</code></a></span><span><a href="04-06-foreach.html">4.6 <code>foreach</code></a> →</span></div>
+</main>
+</div>
+</body>
+</html>

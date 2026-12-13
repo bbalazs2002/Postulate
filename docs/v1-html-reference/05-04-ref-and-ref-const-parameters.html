@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.4 ref and ref const parameters — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a><ul><li><a href="05-01-structs-and-enums.html">5.1 Structs and enums</a></li><li><a href="05-02-functions.html">5.2 Functions</a></li><li><a href="05-03-pure.html">5.3 <code>pure</code></a></li><li><a href="05-04-ref-and-ref-const-parameters.html" class="current" aria-current="page">5.4 <code>ref</code> and <code>ref const</code> parameters</a></li><li><a href="05-05-extern-functions.html">5.5 <code>extern</code> functions</a></li><li><a href="05-06-inline-assembly-standard-library-only.html">5.6 Inline assembly (standard library only)</a></li><li><a href="05-07-raw-system-calls.html">5.7 Raw system calls</a></li><li><a href="05-08-operator-overloading.html">5.8 Operator overloading</a></li></ul></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>5.4 <code>ref</code> and <code>ref const</code> parameters</h1>
+<pre><code>function increment(ref x : int32) : void [
+  requires: true;
+  ensures: x == old(x) + 1;
+] {
+  x :+ 1;                   <span class="comment">// no * needed</span>
+}
+
+function demo() : void [
+  requires: true;
+  ensures: true;
+] {
+  mut n : int32 := 5;
+  increment(ref n);         <span class="comment">// "ref" is mandatory at the call site</span>
+}</code></pre>
+<p>A <code>ref</code> parameter is an <strong>alias</strong> for the caller's variable: never null,
+never re-pointed, no arithmetic, used like an ordinary variable. The
+caller must write <code>ref</code> too, so every call that can change your
+variables is visible where it is written. The argument must be an lvalue
+that may be assigned.</p>
+<p><strong><code>ref const</code></strong> passes by reference without permission to modify — use
+it to avoid copying a large value:</p>
+<pre><code>area(ref const box)</code></pre>
+<p>The parameter cannot be assigned, can only be passed on as <code>ref const</code>,
+and <code>&amp;</code> on it gives <code>*const T</code>. A <code>const</code> variable can be passed only
+this way. Neither form promises anything about aliasing: <code>f(ref const a,
+ref a)</code> is legal.</p>
+<p>Prefer <code>ref</code>/<code>ref const</code> over pointer parameters when they are enough.</p>
+<div class="pager"><span>← <a href="05-03-pure.html">5.3 <code>pure</code></a></span><span><a href="05-05-extern-functions.html">5.5 <code>extern</code> functions</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

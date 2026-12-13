@@ -244,12 +244,14 @@ function demoFloat() : bool {
   return nearlyEqual(powRes, 1.4142135623730951) && nearlyEqual(rootRes, 2.8284271247461903) && b10 == 950.0 && b16 == 63488.0 && ipow == 9;
 }
 
-// -- NaN comparison quirk (documented: ordered fcmp, NaN != NaN reads false)
+// -- NaN comparison, IEEE-754-correct since the 2026-09-05 fcmp fix:
+// -- `!=` uses the unordered predicate, so NaN != NaN reads true, and
+// -- `==` (still ordered) keeps NaN == NaN reading false.
 
 function demoNaN() : bool {
   mut zero : float64 := 0.0;
   mut nanv : float64 := zero / zero;
-  return (nanv != nanv) == false;
+  return (nanv != nanv) == true && (nanv == nanv) == false;
 }
 
 // -- externs/syscalls: write, mmap/mremap/munmap round trip, gettid, --------

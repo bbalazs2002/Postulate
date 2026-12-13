@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6.7 Libraries and linking — Postulate v1 Language Reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Postulate v1 Language Reference</a></header>
+<div class="layout">
+<nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a><ul><li><a href="06-01-a-file.html">6.1 A file</a></li><li><a href="06-02-namespaces.html">6.2 Namespaces</a></li><li><a href="06-03-importing-with-use.html">6.3 Importing with <code>use</code></a></li><li><a href="06-04-finding-files-and-program-wide-directives.html">6.4 Finding files, and program-wide directives</a></li><li><a href="06-05-separate-compilation.html">6.5 Separate compilation</a></li><li><a href="06-06-main.html">6.6 <code>main</code></a></li><li><a href="06-07-libraries-and-linking.html" class="current" aria-current="page">6.7 Libraries and linking</a></li></ul></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
+<main>
+<h1>6.7 Libraries and linking</h1>
+<p>By default a program is linked <strong>statically</strong>, into a self-contained
+executable. A module with no <code>main</code> can instead be built as a dynamically
+linked <strong>library</strong>; this is an explicit, separate build mode.</p>
+<p><strong>What dynamic linking costs:</strong></p>
+<ul><li>calls into another library go through an indirection table (PLT/GOT);</li><li>access to another module's global data goes through the GOT;</li><li>code must be position independent, which constrains code generation;</li><li>symbols are resolved when the program loads, or on first use;</li><li><strong>type-integrity markers:</strong> one pointer-sized slot and one load-time
+relocation for each pair of (dynamically linked module, distinct
+external user-defined type it uses). Paid once at load, never per use;</li><li><strong>generic functions are compiled into their caller</strong>, so fixing one in
+a library requires <strong>rebuilding the programs</strong> that use it; replacing
+the library is not enough.</li></ul>
+<p>What these buy: libraries shared between programs and replaced without
+relinking, with a check that they still agree on types. <strong>A static or
+freestanding build pays none of them</strong> — no markers, no relocations.</p>
+<p><strong>Integrity check.</strong> Every function's signature, and the structure of
+every struct and enum it mentions, is hashed, and the hash is part of the
+linked symbol name. Linking against a library whose types or signatures
+have changed fails instead of misbehaving. A generic struct has one
+marker, made from its definition; its type arguments have their own.
+Function bodies are not hashed.</p>
+<div class="pager"><span>← <a href="06-06-main.html">6.6 <code>main</code></a></span><span><a href="07-verification.html">7 Verification</a> →</span></div>
+</main>
+</div>
+</body>
+</html>

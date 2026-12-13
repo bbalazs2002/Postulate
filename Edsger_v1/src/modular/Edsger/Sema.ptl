@@ -1,7 +1,23 @@
 namespace \Edsger\Sema;
-use \Edsger\Lexer;
-use \Edsger\Parser;
-use \Edsger\Dynamic;
+use \Edsger\Dynamic::DynBytes;
+use \Edsger\Dynamic::dynbytes_ensure;
+use \Edsger\Dynamic::dynbytes_new;
+use \Edsger\Dynamic::sys_mmap;
+use \Edsger\Dynamic::sys_mremap;
+use \Edsger\Lexer::LineCol;
+use \Edsger\Lexer::SourceReader;
+use \Edsger\Lexer::Token;
+use \Edsger\Lexer::lex_next;
+use \Edsger\Lexer::sys_close;
+use \Edsger\Lexer::sys_openat;
+use \Edsger\Lexer::sys_read;
+use \Edsger\Lexer::sys_write;
+use \Edsger\Parser::ASTNode;
+use \Edsger\Parser::Parser;
+use \Edsger\Parser::alloc_node;
+use \Edsger\Parser::dyntokens_ensure;
+use \Edsger\Parser::parse_program;
+use \Edsger\Parser::uint64_to_int64;
 
 
 struct Segment {
