@@ -28,11 +28,13 @@ use_spec        ::= identifier ("as" identifier)?
 /* --- Declarations --- */
 top_level_decl  ::= function_decl | struct_decl | enum_decl | extern_decl
                   | asm_decl | free_decl | operator_decl
-                  | typeclass_decl | implement_decl
+                  | typeclass_decl
 struct_decl     ::= "resource"? "struct" identifier type_params?
-                    "{" field_decl+ "}"
+                    implements? "{" field_decl+ "}"
+implements      ::= "implements" name ("," name)*
 field_decl      ::= identifier ":" type ";"
-enum_decl       ::= "enum" identifier ":" type "{" variant ("," variant)* "}"
+enum_decl       ::= "enum" identifier ":" type implements?
+                    "{" variant ("," variant)* "}"
 variant         ::= identifier (":=" "-"? integer_literal)?
 function_decl   ::= "pure"? "function" identifier type_params? "(" params? ")"
                     ":" return_type contract_block func_block
@@ -55,8 +57,6 @@ typeclass_decl  ::= "typeclass" identifier "&lt;" identifier "&gt;"
                     (":" name ("+" name)*)? "{" member_sig+ "}"
 member_sig      ::= "pure"? ("function" identifier | "operator" op_symbol)
                     "(" params? ")" ":" return_type ";"
-implement_decl  ::= "implement" type_params? name "&lt;" type "&gt;"
-                    "{" (function_decl | operator_decl)+ "}"
 type_params     ::= "&lt;" type_param ("," type_param)* "&gt;"
 type_param      ::= identifier (":" name ("+" name)*)?
 params          ::= param ("," param)*

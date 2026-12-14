@@ -18,9 +18,8 @@ pointers are valid and that every element of an array is <code>null</code>, and
 they enable laws for operators and type classes;</li><li>variadic functions (aimed at a type-checked <code>printf</code>);</li><li>a mutex that <strong>contains</strong> the data it protects (<code>Mutex&lt;Queue&gt;</code>), to be
 revisited when the standard library is designed.</li></ul>
 <p><strong>Details still open:</strong></p>
-<ul><li>declaration syntax of conditional implementations and of a type class
-requiring another;</li><li>whether a top-level operator declaration counts towards a type class,
-or the operators must be written inside the <code>implement</code> block;</li><li>whether the member signatures of a type class can carry contracts;</li><li>the exact interface of the standard library: allocation and <code>free</code> for
+<ul><li>declaration syntax of conditional class membership and of a type class
+requiring another;</li><li>the member of <code>Display</code>, to be designed with formatted output;</li><li>whether the member signatures of a type class can carry contracts;</li><li>the exact interface of the standard library: allocation and <code>free</code> for
 <code>own *T</code>, threads and locks.</li></ul>
 <div class="pager"><span>← <a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></span><span><a href="11-02-excluded-or-deferred.html">11.2 Excluded or deferred</a> →</span></div>
 </main>

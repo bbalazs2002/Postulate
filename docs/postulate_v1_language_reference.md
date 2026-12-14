@@ -76,7 +76,7 @@ letter.
 ```
 namespace use verified unverified
 function struct enum extern asm mut const pure ref keep own resource free
-operator typeclass implement exchange
+operator typeclass implements exchange
 if else elseif while for do foreach in return break continue
 as sizeof lengthof
 true false null
@@ -796,40 +796,61 @@ function first_of<T : Copyable>(p : Pair<T>) : T [
 
 ### 2.17 Type classes
 
-A **type class** names what a type parameter must be able to do.
+A **type class** names what a type must be able to do. The class says
+which operations are required; a type says, **in its own declaration**,
+which classes it belongs to.
 
 ```postulate
-typeclass Hashable<T> {
+typeclass Hashable<T> {                 // built in; shown for the shape
   pure function hash(ref const x : T) : uint64;
 }
 
-implement Hashable<Point> {
-  pure function hash(ref const p : Point) : uint64 [
-    requires: true;
-    ensures: true;
-  ] {
-    ...
-  }
+struct Point implements Equal, Hashable {
+  x : int32;
+  y : int32;
 }
 
-function bucket<T : Hashable>(ref const x : T) : uint64 [
+pure operator ==(ref const a : Point, ref const b : Point) : bool [
+  ensures: result == (a.x == b.x && a.y == b.y);
+] {
+  return a.x == b.x && a.y == b.y;
+}
+
+pure operator !=(ref const a : Point, ref const b : Point) : bool = derived;
+
+pure function hash(ref const p : Point) : uint64 [
   requires: true;
   ensures: true;
 ] {
-  return hash(ref const x) % 64;
+  ...
 }
 ```
 
-- A type satisfies a class only if it is declared with `implement`; a
-  missing member is a compile error there. Calling a generic function
-  with a type that does not satisfy its constraint is reported at the
-  call.
-- An implementation is placed in the namespace of the class or of the
-  type, and there is **at most one** per (class, type).
+- `implements` is written on a `struct` or `enum` declaration. A missing
+  member is a compile error at that declaration.
+- **There is no implicit membership**: declaring `==` without
+  `implements Equal` makes `==` work for the type, but does not make the
+  type a member.
+- The members are ordinary top-level declarations in the type's
+  namespace.
+- **The same function name may be defined for several types only when it
+  is a member of a type class.** There is no general overloading.
 - A parameter may have several constraints: `T : Ordered + Copyable`.
 - A class may require another class.
-- An implementation may be conditional (`Pair<T>` is ordered if `T` is).
+- A generic type may belong to a class conditionally (`Pair<T>` is
+  ordered if `T` is).
 - Laws (for example "`<` is an order") will come with quantifiers.
+
+**Only the type's own declaration can add it to a class.** A primitive
+type, an array, a pointer or a type from another library cannot be added
+to your class; wrap it:
+
+```postulate
+struct Id implements Hashable { value : int32; }
+```
+
+The wrapper costs nothing at run time. A separate `implement` block for
+such cases is a possible future enhancement (§11.2).
 
 There are no default bodies, associated types, classes with several or
 higher-kinded parameters, or dynamic dispatch. Type classes cost nothing
@@ -837,19 +858,21 @@ at run time.
 
 #### Built-in type classes
 
-| Type class | Allows | Built-in types | Your own types |
+| Type class | Allows | Built-in types that belong | Your own types |
 |---|---|---|---|
 | `Copyable` | copying, discarding | everything without `own` and `resource` | automatic |
-| `Equal` | `==` `!=` | integers, `bool`, `char`, `rune`, enums, pointers, `ufloat` | `implement` |
-| `Ordered : Equal` | `<` `>` `<=` `>=` | the same without `bool` | `implement` |
+| `Equal` | `==` `!=` | integers, `bool`, `char`, `rune`, enums, pointers, `ufloat` | `implements` |
+| `Ordered : Equal` | `<` `>` `<=` `>=` | the same without `bool` | `implements` |
 | `Integer : Ordered + Copyable` | `+ - * / %`, bit operations, integer literals | all integer types | not possible |
 | `Signed : Integer` | unary `-` | signed integers | not possible |
 | `Float : Copyable` | `+ - * / ** _/`, comparison, float literals | the four float types | not possible |
+| `Hashable : Equal` | `hash` | integers, `bool`, `char`, `rune`, enums | `implements` |
+| `Display` | text form, for output | to be designed with formatted output | `implements` |
 
-`Copyable` is never `implement`ed: whether a type has it follows from its
+`Copyable` is never written: whether a type has it follows from its
 declaration. `float32` and `float64` satisfy **neither** `Equal` nor
-`Ordered`, because NaN breaks a total order. `Unsigned`, `Numeric` and
-`Display` are left out on purpose and can be added later.
+`Ordered`, because NaN breaks a total order. `Unsigned` and `Numeric` are
+left out on purpose and can be added later.
 
 ```postulate
 function max<T : Ordered + Copyable>(a : T, b : T) : T [
@@ -1398,13 +1421,16 @@ standard library's `exit` (§10).
 ### 5.1 Structs and enums
 
 ```ebnf
-struct_decl ::= "struct" identifier type_params? "{" field_decl+ "}"
+struct_decl ::= "resource"? "struct" identifier type_params? implements?
+                "{" field_decl+ "}"
 field_decl  ::= identifier ":" type ";"
-enum_decl   ::= "enum" identifier ":" type "{" variant ("," variant)* "}"
+enum_decl   ::= "enum" identifier ":" type implements?
+                "{" variant ("," variant)* "}"
 variant     ::= identifier (":=" "-"? integer_literal)?
+implements  ::= "implements" name ("," name)*
 ```
 
-See §2.12 and §2.14.
+See §2.12, §2.14 and, for `implements`, §2.17.
 
 ### 5.2 Functions
 
@@ -2154,11 +2180,13 @@ use_spec        ::= identifier ("as" identifier)?
 /* --- Declarations --- */
 top_level_decl  ::= function_decl | struct_decl | enum_decl | extern_decl
                   | asm_decl | free_decl | operator_decl
-                  | typeclass_decl | implement_decl
+                  | typeclass_decl
 struct_decl     ::= "resource"? "struct" identifier type_params?
-                    "{" field_decl+ "}"
+                    implements? "{" field_decl+ "}"
+implements      ::= "implements" name ("," name)*
 field_decl      ::= identifier ":" type ";"
-enum_decl       ::= "enum" identifier ":" type "{" variant ("," variant)* "}"
+enum_decl       ::= "enum" identifier ":" type implements?
+                    "{" variant ("," variant)* "}"
 variant         ::= identifier (":=" "-"? integer_literal)?
 function_decl   ::= "pure"? "function" identifier type_params? "(" params? ")"
                     ":" return_type contract_block func_block
@@ -2181,8 +2209,6 @@ typeclass_decl  ::= "typeclass" identifier "<" identifier ">"
                     (":" name ("+" name)*)? "{" member_sig+ "}"
 member_sig      ::= "pure"? ("function" identifier | "operator" op_symbol)
                     "(" params? ")" ":" return_type ";"
-implement_decl  ::= "implement" type_params? name "<" type ">"
-                    "{" (function_decl | operator_decl)+ "}"
 type_params     ::= "<" type_param ("," type_param)* ">"
 type_param      ::= identifier (":" name ("+" name)*)?
 params          ::= param ("," param)*
@@ -2424,10 +2450,9 @@ optimizer may, for instance, read it once and spin forever.
 
 **Details still open:**
 
-- declaration syntax of conditional implementations and of a type class
+- declaration syntax of conditional class membership and of a type class
   requiring another;
-- whether a top-level operator declaration counts towards a type class,
-  or the operators must be written inside the `implement` block;
+- the member of `Display`, to be designed with formatted output;
 - whether the member signatures of a type class can carry contracts;
 - the exact interface of the standard library: allocation and `free` for
   `own *T`, threads and locks.
@@ -2439,6 +2464,8 @@ optimizer may, for instance, read it once and spin forever.
 - arithmetic operator overloading (excluded) and overloading `[]`;
 - conversions involving function types;
 - default bodies, associated types and higher-kinded type classes;
+- **possible enhancement:** `implement` blocks, to add a primitive or a
+  foreign type to your own type class without a wrapper;
 - layout-preserving `ordered` structs and packed structs;
 - inline assembly for user code;
 - a zero-filled-memory debug build;

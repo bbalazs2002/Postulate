@@ -12,40 +12,54 @@
 <nav aria-label="Contents"><ul><li><a href="index.html">About this document</a></li><li><a href="01-lexical-structure.html">1 Lexical structure</a></li><li><a href="02-types.html">2 Types</a><ul><li><a href="02-01-integer-types.html">2.1 Integer types</a></li><li><a href="02-02-bool.html">2.2 <code>bool</code></a></li><li><a href="02-03-char-and-rune.html">2.3 <code>char</code> and <code>rune</code></a></li><li><a href="02-04-floating-point-types.html">2.4 Floating-point types</a></li><li><a href="02-05-ufloat32-ufloat64-ufloat.html">2.5 <code>ufloat32</code>, <code>ufloat64</code>, <code>ufloat</code></a></li><li><a href="02-06-pointers.html">2.6 Pointers</a></li><li><a href="02-07-owning-pointers-own-t.html">2.7 Owning pointers: <code>own *T</code></a></li><li><a href="02-08-keep-pointers-that-outlive-the-call.html">2.8 <code>keep</code>: pointers that outlive the call</a></li><li><a href="02-09-resource-types.html">2.9 Resource types</a></li><li><a href="02-10-arrays.html">2.10 Arrays</a></li><li><a href="02-11-sizes-lengths-and-bounds-checking.html">2.11 Sizes, lengths and bounds checking</a></li><li><a href="02-12-structs.html">2.12 Structs</a></li><li><a href="02-13-strings.html">2.13 Strings</a></li><li><a href="02-14-enums.html">2.14 Enums</a></li><li><a href="02-15-function-types.html">2.15 Function types</a></li><li><a href="02-16-generic-types-and-functions.html">2.16 Generic types and functions</a></li><li><a href="02-17-type-classes.html" class="current" aria-current="page">2.17 Type classes</a></li><li><a href="02-18-type-equality-and-conversion.html">2.18 Type equality and conversion</a></li><li><a href="02-19-values-with-invariants-and-raw-memory.html">2.19 Values with invariants, and raw memory</a></li></ul></li><li><a href="03-expressions.html">3 Expressions</a></li><li><a href="04-statements.html">4 Statements</a></li><li><a href="05-declarations.html">5 Declarations</a></li><li><a href="06-program-structure.html">6 Program structure</a></li><li><a href="07-verification.html">7 Verification</a></li><li><a href="08-semantic-rules-summary.html">8 Semantic rules — summary</a></li><li><a href="09-complete-grammar-ebnf.html">9 Complete grammar (EBNF)</a></li><li><a href="10-standard-library.html">10 Standard library</a></li><li><a href="11-open-points-and-exclusions.html">11 Open points and exclusions</a></li><li><a href="12-worked-examples.html">12 Worked examples</a></li></ul></nav>
 <main>
 <h1>2.17 Type classes</h1>
-<p>A <strong>type class</strong> names what a type parameter must be able to do.</p>
-<pre><code>typeclass Hashable&lt;T&gt; {
+<p>A <strong>type class</strong> names what a type must be able to do. The class says
+which operations are required; a type says, <strong>in its own declaration</strong>,
+which classes it belongs to.</p>
+<pre><code>typeclass Hashable&lt;T&gt; {                 <span class="comment">// built in; shown for the shape</span>
   pure function hash(ref const x : T) : uint64;
 }
 
-implement Hashable&lt;Point&gt; {
-  pure function hash(ref const p : Point) : uint64 [
-    requires: true;
-    ensures: true;
-  ] {
-    ...
-  }
+struct Point implements Equal, Hashable {
+  x : int32;
+  y : int32;
 }
 
-function bucket&lt;T : Hashable&gt;(ref const x : T) : uint64 [
+pure operator ==(ref const a : Point, ref const b : Point) : bool [
+  ensures: result == (a.x == b.x &amp;&amp; a.y == b.y);
+] {
+  return a.x == b.x &amp;&amp; a.y == b.y;
+}
+
+pure operator !=(ref const a : Point, ref const b : Point) : bool = derived;
+
+pure function hash(ref const p : Point) : uint64 [
   requires: true;
   ensures: true;
 ] {
-  return hash(ref const x) % 64;
+  ...
 }</code></pre>
-<ul><li>A type satisfies a class only if it is declared with <code>implement</code>; a
-missing member is a compile error there. Calling a generic function
-with a type that does not satisfy its constraint is reported at the
-call.</li><li>An implementation is placed in the namespace of the class or of the
-type, and there is <strong>at most one</strong> per (class, type).</li><li>A parameter may have several constraints: <code>T : Ordered + Copyable</code>.</li><li>A class may require another class.</li><li>An implementation may be conditional (<code>Pair&lt;T&gt;</code> is ordered if <code>T</code> is).</li><li>Laws (for example "<code>&lt;</code> is an order") will come with quantifiers.</li></ul>
+<ul><li><code>implements</code> is written on a <code>struct</code> or <code>enum</code> declaration. A missing
+member is a compile error at that declaration.</li><li><strong>There is no implicit membership</strong>: declaring <code>==</code> without
+<code>implements Equal</code> makes <code>==</code> work for the type, but does not make the
+type a member.</li><li>The members are ordinary top-level declarations in the type's
+namespace.</li><li><strong>The same function name may be defined for several types only when it
+is a member of a type class.</strong> There is no general overloading.</li><li>A parameter may have several constraints: <code>T : Ordered + Copyable</code>.</li><li>A class may require another class.</li><li>A generic type may belong to a class conditionally (<code>Pair&lt;T&gt;</code> is
+ordered if <code>T</code> is).</li><li>Laws (for example "<code>&lt;</code> is an order") will come with quantifiers.</li></ul>
+<p><strong>Only the type's own declaration can add it to a class.</strong> A primitive
+type, an array, a pointer or a type from another library cannot be added
+to your class; wrap it:</p>
+<pre><code>struct Id implements Hashable { value : int32; }</code></pre>
+<p>The wrapper costs nothing at run time. A separate <code>implement</code> block for
+such cases is a possible future enhancement (<a href="11-02-excluded-or-deferred.html">§11.2</a>).</p>
 <p>There are no default bodies, associated types, classes with several or
 higher-kinded parameters, or dynamic dispatch. Type classes cost nothing
 at run time.</p>
 <h3 id="built-in-type-classes">Built-in type classes</h3>
-<div class="table"><table><thead><tr><th>Type class</th><th>Allows</th><th>Built-in types</th><th>Your own types</th></tr></thead><tbody><tr><td><code>Copyable</code></td><td>copying, discarding</td><td>everything without <code>own</code> and <code>resource</code></td><td>automatic</td></tr><tr><td><code>Equal</code></td><td><code>==</code> <code>!=</code></td><td>integers, <code>bool</code>, <code>char</code>, <code>rune</code>, enums, pointers, <code>ufloat</code></td><td><code>implement</code></td></tr><tr><td><code>Ordered : Equal</code></td><td><code>&lt;</code> <code>&gt;</code> <code>&lt;=</code> <code>&gt;=</code></td><td>the same without <code>bool</code></td><td><code>implement</code></td></tr><tr><td><code>Integer : Ordered + Copyable</code></td><td><code>+ - * / %</code>, bit operations, integer literals</td><td>all integer types</td><td>not possible</td></tr><tr><td><code>Signed : Integer</code></td><td>unary <code>-</code></td><td>signed integers</td><td>not possible</td></tr><tr><td><code>Float : Copyable</code></td><td><code>+ - * / ** _/</code>, comparison, float literals</td><td>the four float types</td><td>not possible</td></tr></tbody></table></div>
-<p><code>Copyable</code> is never <code>implement</code>ed: whether a type has it follows from its
+<div class="table"><table><thead><tr><th>Type class</th><th>Allows</th><th>Built-in types that belong</th><th>Your own types</th></tr></thead><tbody><tr><td><code>Copyable</code></td><td>copying, discarding</td><td>everything without <code>own</code> and <code>resource</code></td><td>automatic</td></tr><tr><td><code>Equal</code></td><td><code>==</code> <code>!=</code></td><td>integers, <code>bool</code>, <code>char</code>, <code>rune</code>, enums, pointers, <code>ufloat</code></td><td><code>implements</code></td></tr><tr><td><code>Ordered : Equal</code></td><td><code>&lt;</code> <code>&gt;</code> <code>&lt;=</code> <code>&gt;=</code></td><td>the same without <code>bool</code></td><td><code>implements</code></td></tr><tr><td><code>Integer : Ordered + Copyable</code></td><td><code>+ - * / %</code>, bit operations, integer literals</td><td>all integer types</td><td>not possible</td></tr><tr><td><code>Signed : Integer</code></td><td>unary <code>-</code></td><td>signed integers</td><td>not possible</td></tr><tr><td><code>Float : Copyable</code></td><td><code>+ - * / ** _/</code>, comparison, float literals</td><td>the four float types</td><td>not possible</td></tr><tr><td><code>Hashable : Equal</code></td><td><code>hash</code></td><td>integers, <code>bool</code>, <code>char</code>, <code>rune</code>, enums</td><td><code>implements</code></td></tr><tr><td><code>Display</code></td><td>text form, for output</td><td>to be designed with formatted output</td><td><code>implements</code></td></tr></tbody></table></div>
+<p><code>Copyable</code> is never written: whether a type has it follows from its
 declaration. <code>float32</code> and <code>float64</code> satisfy <strong>neither</strong> <code>Equal</code> nor
-<code>Ordered</code>, because NaN breaks a total order. <code>Unsigned</code>, <code>Numeric</code> and
-<code>Display</code> are left out on purpose and can be added later.</p>
+<code>Ordered</code>, because NaN breaks a total order. <code>Unsigned</code> and <code>Numeric</code> are
+left out on purpose and can be added later.</p>
 <pre><code>function max&lt;T : Ordered + Copyable&gt;(a : T, b : T) : T [
   requires: true;
   ensures: true;
